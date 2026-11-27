@@ -20,4 +20,19 @@ export const demoTabs = {
     ['FD300', 'A', '', '', 1, 'NEW: fill in the QuickBooks item name'], ['FD300-BOX', 'A', '', '', 8, 'NEW: fill in the QuickBooks item name'],
     ['FD500', 'B', 'Blueberry', 'FD500', 1, 'OK'], ['FD500-BOX', 'B', 'Blueberry', 'FD500', 6, 'OK']],
   'Product details': [H(17), pd('FD100', 'Strawberry slices'), pd('FD200', 'Mango pieces', [7, 12]), pd('FD300', 'Apple dices', [2, 3, 4, 5, 6, 7, 8]), pd('FD500', 'Blueberries')],
+  '1 Pending approval': [H(19), ['n1@example.test', 'Example Foods GmbH', 'A', 'B', 'DE123456789', 'valid', 'Reverse charge', 'pending', 'TIER 2'], ['n2@example.test', 'Muster Snacks s.r.o.', 'A', 'B', 'SK2020202020', 'valid', '19% VAT', 'pending', '']],
+  '2 Approved customers': [H(19),
+    ['a1@example.test', 'Campione Dolci S.r.l.', 'A', 'B', 'IT01234567890', 'valid', 'Reverse charge', 'approved', 'TIER 1', '', 't', 'OK: ready to order', 'id', 'approved', 'TIER 1', 'm', '', 'OK', 'Approval e-mail sent'],
+    ['a2@example.test', 'Exemple Bakery SARL', 'A', 'B', 'FR12345678901', 'valid', 'Reverse charge', 'approved', 'TIER 3', '', 't', 'Error: not in a market', 'id', 'approved', '', 'm', '', 'Differs from VIES', 'E-mail NOT sent: Customer account already enabled']],
+  'Blocked customers': [H(19)],
+  'Held orders': [H(6), ['2026-11-25 10:02', '#1028', 'Refund recorded on the order; totals differ', 'DE123456789', '169.00', 'OPEN'], ['2026-11-20 09:00', '#1019', 'Missing VIES tag', 'FR12345678901', '88.00', 'DONE']],
+  'Invoice log': [H(9), ['2026-11-24 12:00', '#1031', 'production', 'DE123456789 Example Foods GmbH', '2', '312.00', '2026-11-24', '2026-120', 'q1'], ['2026-11-26 09:10', '#1034', 'production', 'IT01234567890 Campione Dolci S.r.l.', '1', '140.00', '2026-11-26', '2026-121', 'q2']],
+};
+demoTabs['Special deals'] = [H(13), ['a1@example.test', 'FD100', '15.5', '', '', '2026-12-01', '2026-12-31', 7, 'TIER 1', '', '', '', 'OK: active until 2026-12-31'], ['a2@example.test', '', '', '', 'FREE SHIPPING', '2026-11-27', '2026-12-31', '', '', '', '', '', 'OK: active until 2026-12-31'], ['n1@example.test', '', '', '', '10', '', '', '', '', '', '', '', 'Ready: push it.']];
+demoTabs['Log'] = [['Time', 'Level', 'Message'], ['2026-11-27 20:50', 'INFO', 'Stock sync: 3 added, 2 pushed'], ['2026-11-27 20:40', 'ERROR', 'Approval e-mail not sent: Customer account already enabled'], ['2026-11-27 19:00', 'INFO', 'Special deals pushed: 2 lines']];
+export const demoShipTabs = {
+  'New shipments': [['Shopify order', 'Invoice number', 'Lots from SOS', 'Lots override', 'Company', 'First name', 'Last name', 'Phone (+country code)', 'E-mail', 'Street', 'ZIP', 'City', 'Country', 'Products to prepare', 'Ordered (kg)', 'Parcel weight (kg)', 'Length (cm)', 'Width (cm)', 'Height (cm)', 'Parcels', 'Courier', 'External courier (YES)', 'External carrier', 'External tracking number', 'Ready?', 'APPROVE', 'Zaslat status', 'Tracking number', 'Tracking link', 'Notes'],
+    ['#1032', '2026-122', '✓', '', 'Muster Snacks s.r.o.', 'x', 'y', '+421', 'x@example.test', 'street', '81101', 'Bratislava', 'SK', '2 x Mango chunks 1 kg', '2', '2.6', '30', '20', '20', '1', 'GLS', '', '', '', 'READY', '', '', '', '', ''],
+    ['#1035', '', '', '', 'Exemple Bakery SARL', 'x', 'y', '+33', 'x@example.test', 'street', '75001', 'Paris', 'FR', '1 x Blueberries 1 kg', '1', '', '', '', '', '', '', '', '', '', 'MISSING: lots, weight, courier', '', '', '', '', ''],
+    ['#1031', '2026-120', '✓', '', 'Example Foods GmbH', 'x', 'y', '+49', 'x@example.test', 'street', '10115', 'Berlin', 'DE', '3 x Strawberry slices 1 kg', '3', '3.8', '30', '20', '20', '1', 'UPS', '', '', '', 'READY', 'APPROVED', 'EXPORTED', '1Z999', '', '']],
 };

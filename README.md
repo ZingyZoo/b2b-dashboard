@@ -1,14 +1,23 @@
-# b2b-dashboard (read only): product completeness
+# b2b-dashboard (read only)
 
-A small website, behind Google sign-in, that reads your management sheet "B2B Webshop" and shows for every product what is set up and what is missing:
-full box, box weight and size, box stock row, sample, QuickBooks mapping, prices of the 3 tiers, product details.
-It is READ ONLY: it cannot change the sheet, Shopify, QuickBooks or anything else. It has no packages to install (nothing from outside to go wrong).
+A small website, behind Google sign-in, that reads your management sheet "B2B Webshop" (and the shipments sheet) and shows everything in one place. It is READ ONLY: it cannot change the sheets, Shopify, QuickBooks or anything else. It has no packages to install (nothing from outside to go wrong).
 
-`example-page.html` shows how it looks, with made-up data. Open it in your browser.
+Pages (the menu at the top):
+- **Overview**: what needs your attention (pending approvals, held orders, shipments, stock changes, special offers with errors, products with something missing).
+- **Customers**: pending, approved and not approved (blocked) customers with company, contact, VAT number, VIES check (validity), VAT treatment, tier, market, setup check and approval e-mail state.
+- **Orders**: the latest invoices (from the Invoice log). **Held orders**: what is held and why, and what was handled.
+- **Stock**: the Stock tab against what was last applied in Shopify (changes waiting, refused changes, out of stock).
+- **Pricing**: the prices of the 3 tiers per product. **Special offers**: the Special deals tab (special prices, store discounts, free shipping) with status.
+- **Shipments**: the sheet "New shipments", split by warehouse (warehouse 1 = your own; warehouse 2 shows "not connected yet").
+- **Activity log**: the latest entries of the Log tab.
+- **Add a product**: the steps for a new product, and what is still missing for every product (full box, box size, sample, QuickBooks mapping, prices, product details).
+
+`example-pages/` holds one example file per page with made-up data. Open them in your browser (start with overview.html).
 
 ## Where the files go
 Create a NEW private repository on GitHub named `b2b-dashboard` and upload these files to its top level (not in a folder):
-`server.js`, `completeness.js`, `google.js`, `auth.js`, `page.js`, `package.json` (and, if you like, `test.js`, `demo-data.js`, `README.md`).
+`server.js`, `completeness.js`, `sections.js`, `google.js`, `auth.js`, `page.js`, `package.json` (and, if you like, `test.js`, `demo-data.js`, `README.md`).
+Updating an existing service: upload the files again to the same repository (replace the old ones, `sections.js` is new). Render redeploys by itself.
 This is a separate service from b2b-invoicing on purpose: it never holds your QuickBooks, SOS or Zaslat keys.
 
 ## Step 1: Google (once, about 15 minutes), console.cloud.google.com
@@ -31,17 +40,19 @@ New > Web Service > connect the repository `b2b-dashboard`. Language Node, Build
 | `SHEET_ID` | the long part of the sheet address between `/d/` and `/edit` |
 | `ALLOWED_EMAILS` | your Google e-mail address(es), separated by commas. Nobody else can enter. |
 | `SESSION_SECRET` | a random text of 40 or more characters (make it with your password manager) |
+| `SHIPMENTS_SHEET_ID` | optional, for the Shipments page: the ID of the sheet "New shipments" (same way as SHEET_ID). Share that sheet with the service account e-mail as **Viewer** too. |
 Save. Render restarts the service. Open `https://YOUR-ADDRESS/health`: it must say `"configured":true`. Then open the address, sign in with Google.
 
 ## How to read it
-- Done: set up and the status in the sheet is OK. To check: exists but not finished. Missing: needs your action. Off: switched off on purpose (a sample with an empty price).
-- "Refresh" reads the sheet again (otherwise a read is kept for 2 minutes).
-- The tab names must stay as they are: 4 Stock, Boxes, Samples, Pricing all tiers, QBO mapping, Product details. A missing tab is shown at the top.
-- The statuses are the ones of your sheet: if a status text there is not "OK", it shows as To check or Missing.
+- Done: set up and the status in the sheet is OK. To check: exists but not finished. Missing: needs your action. Off: switched off on purpose (a sample with an empty price, stock not tracked).
+- "Refresh" reads the sheets again (otherwise a read is kept for 2 minutes).
+- The tab names must stay as they are: 4 Stock, Boxes, Samples, Pricing all tiers, QBO mapping, Product details, 1 Pending approval, 2 Approved customers, Blocked customers, Held orders, Invoice log, Special deals, Log. A missing tab is shown at the top of its page.
+- The statuses are the ones of your sheets: the dashboard only colours them (a text starting with OK is green, error words are red, the rest is yellow).
 
-## Safety
-Sign-in only for the listed Google accounts; a signed session cookie (HttpOnly, Secure, 8 hours); only read access to the sheet (the key cannot write); no scripts in the pages; no customer data is shown (only products); the logs hold no names or e-mail addresses.
-If a key was ever exposed: in Google delete that key (Service account > Keys) and create a new one.
+## Safety and data
+Sign-in only for the listed Google accounts; a signed session cookie (HttpOnly, Secure, 8 hours); only read access to the sheets (the key cannot write); no scripts in the pages; nothing is stored by the dashboard.
+It shows business data: company, contact person and e-mail (Customers and Special offers pages), VAT numbers, order numbers and totals, and the entries of the Log tab (which can contain e-mail addresses). It never shows phone numbers or street addresses: the Shipments page shows only company, city and country. The logs of the service contain no names or e-mail addresses.
+Keep ALLOWED_EMAILS short. If a key was ever exposed: in Google delete that key (Service account > Keys) and create a new one.
 
 ## Not in this first version (next steps)
-Live Shopify data (translation coverage, images, stock in the shop), SOS, QuickBooks and Zaslat views, and the warehouse mapping once a partner is chosen.
+Live Shopify data (status of products, translation coverage, images, stock in the shop), SOS, QuickBooks and Zaslat views, warehouse 2, and writing (the "Add a product" wizard and a special offers form are a later phase; today the page only shows the state).

@@ -1,4 +1,4 @@
-// The pages. Everything that comes from the sheet is escaped. No scripts at all (strict content security policy).
+// The pages. Everything that comes from the sheets is escaped. No scripts at all (strict content security policy).
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const CSS = `
@@ -26,37 +26,131 @@ td{font-size:14px;padding:12px;border-bottom:1px solid #EFEDE8;vertical-align:to
 .note{background:#FDF3F3;border:1px solid #F2C9C9;color:#9A1212;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:14px}
 .foot{margin-top:20px;font-size:12px;color:#5A5852}
 .login{max-width:420px;margin:12vh auto;padding:28px;text-align:center}
+.tabs a b{margin-left:8px;background:#BC1919;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
+h2{margin:0;font-size:17px}.sec{margin-bottom:22px}.sech{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding:16px 20px 4px}.hint{font-size:13px;color:#5A5852}
+.list{margin:0;padding:0 20px 16px;list-style:none;display:flex;flex-direction:column;gap:10px}.list li{border:1px solid #E4E2DC;border-radius:10px;padding:10px 14px;font-size:14px}.list a{font-weight:600}
 `;
+
 
 const STATE_LABEL = { ok: 'Done', warn: 'To check', bad: 'Missing', off: 'Off' };
 const COLS = [['box', 'Full box'], ['boxdata', 'Box weight and size'], ['boxstock', 'Box stock row'], ['sample', 'Sample'], ['qbo', 'QuickBooks mapping'], ['price', 'Prices (3 tiers)'], ['details', 'Product details']];
+const chip = (s, label) => '<span class="chip ' + s + '"><i></i>' + esc(label) + '</span>';
+const tile = (k, v, sub) => '<div class="card tile"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div>' + (sub ? '<div class="hint">' + esc(sub) + '</div>' : '') + '</div>';
+const table = (head, body, empty) => '<div class="scroll"><table><thead><tr>' + head.map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+  (body || '<tr><td colspan="' + head.length + '">' + esc(empty || 'Nothing to show.') + '</td></tr>') + '</tbody></table></div>';
+const section = (title, hint, inner) => '<section class="card sec"><div class="sech"><h2>' + esc(title) + '</h2><span class="hint">' + esc(hint || '') + '</span></div>' + inner + '</section>';
+const cell = (c) => '<td>' + c + '</td>';
+const stCell = (st) => '<td>' + (st.text || st.state !== 'off' ? chip(st.state, st.text || STATE_LABEL[st.state]) : '') + '</td>';
 
-export function dashboardPage({ report, show, user, fetchedAt, inlineCss, demo }) {
-  const list = show === 'issues' ? report.products.filter((p) => p.issues > 0) : report.products;
-  const t = report.totals;
-  const rows = list.map((p) => {
-    const cells = COLS.map(([k]) => {
-      const c = p.checks.find((x) => x.key === k);
-      if (!c) return '<td><span class="chip off"><i></i>n/a</span></td>';
-      return '<td><span class="chip ' + c.state + '"><i></i>' + STATE_LABEL[c.state] + '</span>' + (c.detail ? '<div class="det">' + esc(c.detail) + '</div>' : '') + '</td>';
-    }).join('');
-    return '<tr><td class="p"><b>' + esc(p.name) + '</b><span>' + esc(p.sku) + '</span></td>' + cells + '</tr>';
-  }).join('');
-  const notes = report.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('');
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Product completeness</title>' +
+export const PAGES = [['overview', 'Overview'], ['customers', 'Customers'], ['orders', 'Orders'], ['held', 'Held orders'], ['stock', 'Stock'], ['pricing', 'Pricing'], ['deals', 'Special offers'],
+  ['shipments', 'Shipments'], ['activity', 'Activity log'], ['newproduct', 'Add a product']];
+const TITLES = { overview: ['Overview', 'Everything that needs your attention, from all the sheets.'], customers: ['Customers', 'Pending, approved and not approved customers with their VAT treatment and validity.'],
+  orders: ['Orders', 'The latest invoices.'], held: ['Held orders', 'Orders the invoicing service stopped, and why.'], stock: ['Stock', 'The stock tab of the sheet against what was last applied in Shopify.'],
+  pricing: ['Pricing', 'The prices of the 3 tiers per product, as typed in the sheet.'], deals: ['Special offers', 'Special prices, store discounts and free shipping per customer.'],
+  shipments: ['Shipments', 'Orders to prepare and ship, split by warehouse.'], activity: ['Activity log', 'The latest entries of the Log tab.'], newproduct: ['Add a product', 'The steps for a new product, and what is still missing for every product.'] };
+
+function bodyProducts(d, show) {
+  const r = d.completeness, list = show === 'issues' ? r.products.filter((p) => p.issues > 0) : r.products, t = r.totals;
+  const rows = list.map((p) => '<tr><td class="p"><b>' + esc(p.name) + '</b><span>' + esc(p.sku) + '</span></td>' + COLS.map(([k]) => {
+    const c = p.checks.find((x) => x.key === k);
+    return c ? '<td>' + chip(c.state, STATE_LABEL[c.state]) + (c.detail ? '<div class="det">' + esc(c.detail) + '</div>' : '') + '</td>' : '<td>' + chip('off', 'n/a') + '</td>';
+  }).join('') + '</tr>').join('');
+  return '<section class="tiles">' + tile('Products', t.products) + tile('Complete', t.complete) + tile('With something missing', t.withIssues) + tile('Open points', t.issues) + '</section>' +
+    '<nav class="tabs"><a class="' + (show === 'issues' ? '' : 'on') + '" href="__SELF__">All products</a><a class="' + (show === 'issues' ? 'on' : '') + '" href="__SELF__?show=issues">Only with something missing</a></nav>' +
+    '<section class="card">' + table(['Product'].concat(COLS.map((c) => c[1])), rows) + '</section>' +
+    '<div class="foot">Done = set up and the status is OK. To check = exists but not finished. Missing = needs your action. Off = switched off on purpose (for example a sample with an empty price).</div>';
+}
+function bodyCustomers(d) {
+  const r = d.customers, row = (c) => '<tr>' + cell('<b>' + esc(c.company) + '</b><div class="hint">' + esc(c.contact) + '</div>') + cell(esc(c.email)) + cell(esc(c.vat)) + stCell(c.vies) + cell(esc(c.viesName)) + cell(esc(c.treatment)) +
+    cell(esc(c.tier)) + cell(esc(c.market)) + stCell(c.setup) + stCell(c.mail) + stCell(c.nameCheck) + cell(esc(c.note)) + '</tr>';
+  const head = ['Company', 'E-mail', 'VAT number', 'VIES check (validity)', 'Company name in VIES', 'VAT treatment', 'Tier', 'Market', 'Setup check', 'Approval e-mail', 'Name check', 'Your note'];
+  return '<section class="tiles">' + tile('Waiting for approval', r.totals.pending) + tile('Approved', r.totals.approved) + tile('Not approved (blocked)', r.totals.blocked) + tile('Approved, need a look', r.totals.needsAttention, 'setup problem or e-mail not sent') + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Waiting for approval', 'You approve them in the sheet, tab 1 Pending approval', table(head, r.pending.map(row).join(''), 'No registration is waiting.')) +
+    section('Approved customers', 'Problems first', table(head, r.approved.slice().sort((a, b) => (b.setup.state === 'bad') - (a.setup.state === 'bad') || (b.mail.state === 'warn') - (a.mail.state === 'warn')).map(row).join(''))) +
+    section('Not approved (blocked)', '', table(head, r.blocked.map(row).join(''), 'No blocked customers.'));
+}
+function bodyOrders(d) {
+  const r = d.orders, log = r.log.map((l) => '<tr>' + cell(esc(l.time)) + cell('<b>' + esc(l.order) + '</b>') + cell(esc(l.customer)) + cell(esc(l.total)) + cell(esc(l.date)) + cell(l.number ? esc(l.number) : chip('off', l.mode || 'test')) + '</tr>').join('');
+  return '<section class="tiles">' + tile('Invoices in the log', r.totals.invoiced) + tile('Held orders', r.totals.open, 'see Held orders') + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Latest invoices', 'The last 40 entries of the Invoice log', table(['Time', 'Order', 'Customer', 'Total', 'Invoice date', 'Invoice number'], log));
+}
+function bodyHeld(d) {
+  const r = d.orders, held = r.heldOpen.map((h) => '<tr>' + cell(esc(h.time)) + cell('<b>' + esc(h.order) + '</b>') + cell(esc(h.why)) + cell(esc(h.vat)) + cell(esc(h.total)) + '</tr>').join('');
+  const done = r.heldDoneList.map((h) => '<tr>' + cell(esc(h.time)) + cell('<b>' + esc(h.order) + '</b>') + cell(esc(h.why)) + cell(esc(h.vat)) + cell(esc(h.total)) + '</tr>').join('');
+  return '<section class="tiles">' + tile('Held', r.totals.open, 'waiting for your decision') + tile('Handled', r.heldDone, 'marked DONE') + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Held orders', 'Fix the cause, then use the retry menu in the sheet', table(['Time', 'Order', 'Why it is held', 'Customer VAT', 'Total'], held, 'No held orders. Good.')) +
+    section('Handled', 'The latest 30 marked DONE', table(['Time', 'Order', 'Why it was held', 'Customer VAT', 'Total'], done, 'Nothing handled yet.'));
+}
+function bodyPricing(d) {
+  const r = d.pricing, hd = ['Product', 'SKU'];
+  ['TIER 1', 'TIER 2', 'TIER 3'].forEach((t) => { hd.push(t + ': from 1 kg', t + ': from 15 kg', t + ': full box per kg'); }); hd.push('Status');
+  const rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + x.tiers.map((t) => cell(esc(t.breaks[0])) + cell(esc(t.breaks[4])) + cell(esc(t.box))).join('') + stCell(x.st) + '</tr>').join('');
+  return '<section class="tiles">' + tile('Products', r.totals.items) + tile('Status OK', r.totals.ok) + tile('To look at', r.totals.problems) + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + section('Prices per kg, EUR', 'The 4 and 8 and 12 kg breaks are in the sheet tab Pricing all tiers', table(hd, rows));
+}
+function bodyDeals(d) {
+  const r = d.deals, rows = r.list.map((x) => '<tr>' + cell(esc(x.email)) + cell('<b>' + esc(x.kind) + '</b>') + cell(esc(x.sku)) + cell(esc(x.perKg)) + cell(esc(x.packKg)) + cell(esc(x.from)) + cell(esc(x.until)) + stCell(x.st) + '</tr>').join('');
+  return '<section class="tiles">' + tile('Lines', r.totals.lines) + tile('Active', r.totals.active) + tile('Expired', r.totals.expired) + tile('Errors', r.totals.problems) + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Special offers per customer', 'You edit them in the sheet, tab Special deals', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'], rows, 'No special offers.'));
+}
+function bodyActivity(d) {
+  const r = d.activity, rows = r.list.map((x) => '<tr>' + cell(esc(x.time)) + cell(chip(x.st, x.level || 'info')) + cell(esc(x.msg)) + '</tr>').join('');
+  return '<section class="tiles">' + tile('Entries shown', r.totals.shown) + tile('Errors', r.totals.errors) + '</section>' + r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Latest entries', 'Newest first, the last 100', table(['Time', 'Level', 'Message'], rows));
+}
+function bodyNewProduct(d, show) {
+  const steps = ['Create the product in Shopify with its 1 kg ("Repacked") variant and its SKU.', 'Sheet: B2B Sync > Mapping: add new Shopify SKUs, then fill in the QuickBooks item name.',
+    'Sheet: Boxes: create the box variant (box weight and size), then set its stock in the 4 Stock tab.', 'Sheet: Samples: set the sample price (an empty price = no sample).',
+    'Sheet: Pricing all tiers: the prices of the 3 tiers and the full box price per kg.', 'Sheet: Product details: fill in the product fields and the specification file name.', 'Translations: export, translate, import (the last step).'];
+  return section('The steps for a new product', 'This page only shows the state. You do the steps in the sheet and Shopify.', '<ol style="margin:0;padding:6px 20px 16px 40px;display:flex;flex-direction:column;gap:8px;font-size:14px">' + steps.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>') +
+    '<h2 style="margin:8px 0 6px">What is still missing, per product</h2><div class="hint" style="margin-bottom:14px">A new product shows here with everything missing, until you finish the steps.</div>' + bodyProducts(d, show);
+}
+function bodyStock(d) {
+  const r = d.stock, rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b><div class="hint">' + esc(x.variant) + '</div>') + cell(esc(x.sku)) + cell(esc(x.qty)) + cell(esc(x.applied)) + cell(esc(x.policy)) + stCell(x.st) + '</tr>').join('');
+  return '<section class="tiles">' + tile('Items', r.totals.items) + tile('Changes waiting', r.totals.waiting, 'typed in the sheet, not pushed yet') + tile('Not applied', r.totals.notApplied, 'Shopify refused the change') + tile('Out of stock', r.totals.out) + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Stock by item', 'Quantity = the sheet. Last applied = what Shopify had at the last sync. Problems first.', table(['Product', 'SKU', 'Quantity (sheet)', 'Last applied', 'Allow at 0', 'Status'], rows));
+}
+function bodyShipments(d) {
+  const r = d.shipments;
+  const wh = r.warehouses.map((w) => section(w.name, w.items.length + ' order(s) in the sheet New shipments', table(['Order', 'Invoice', 'Lots', 'Company', 'Destination', 'Products', 'kg', 'Courier', 'Stage'],
+    w.items.map((x) => '<tr>' + cell('<b>' + esc(x.order) + '</b>') + cell(esc(x.invoice)) + cell(esc(x.lots)) + cell(esc(x.company)) + cell(esc(x.place)) + cell(esc(x.products)) + cell(esc(x.kg)) + cell(esc(x.courier)) + stCell(x.st) + '</tr>').join(''), 'No orders to prepare.'))).join('');
+  return '<section class="tiles">' + tile('Still to ship', r.totals.open) + tile('Ready for approval', r.totals.ready) + tile('Not complete', r.totals.missing, 'something is missing in the row') + tile('With tracking', r.totals.shipped) + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + wh +
+    section('Warehouse 2 (external)', 'Not connected yet', '<ul class="list"><li>Its orders, tracking numbers and LOTs will appear here once a partner is chosen and connected.</li></ul>');
+}
+function bodyOverview(d, href) {
+  const c = d.completeness.totals, cu = d.customers.totals, o = d.orders.totals, s = d.stock.totals, sh = d.shipments.totals;
+  const items = [];
+  d.orders.heldOpen.slice(0, 5).forEach((h) => items.push('<li>' + chip('bad', 'Held') + ' <a href="' + href('orders') + '">Order ' + esc(h.order) + '</a>: ' + esc(h.why) + '</li>'));
+  if (cu.pending) items.push('<li>' + chip('warn', 'Approval') + ' <a href="' + href('customers') + '">' + cu.pending + ' registration(s) waiting for your approval</a></li>');
+  if (cu.needsAttention) items.push('<li>' + chip('warn', 'Customers') + ' <a href="' + href('customers') + '">' + cu.needsAttention + ' approved customer(s) with a setup problem or e-mail not sent</a></li>');
+  if (s.notApplied) items.push('<li>' + chip('bad', 'Stock') + ' <a href="' + href('stock') + '">' + s.notApplied + ' stock change(s) not applied in Shopify</a></li>');
+  if (s.waiting) items.push('<li>' + chip('warn', 'Stock') + ' <a href="' + href('stock') + '">' + s.waiting + ' stock change(s) waiting to be pushed</a></li>');
+  if (sh.missing) items.push('<li>' + chip('warn', 'Shipments') + ' <a href="' + href('shipments') + '">' + sh.missing + ' shipment(s) are not complete</a></li>');
+  if (d.deals.totals.problems) items.push('<li>' + chip('bad', 'Special offers') + ' <a href="' + href('deals') + '">' + d.deals.totals.problems + ' special offer line(s) with an error</a></li>');
+  if (c.withIssues) items.push('<li>' + chip('warn', 'Products') + ' <a href="' + href('newproduct') + '">' + c.withIssues + ' product(s) with something missing</a></li>');
+  return '<section class="tiles">' + tile('Waiting for approval', cu.pending) + tile('Held orders', o.open) + tile('Still to ship', sh.open, sh.ready + ' ready for approval') + tile('Stock changes waiting', s.waiting + s.notApplied) + tile('Products with something missing', c.withIssues) + '</section>' +
+    section('Needs your attention', items.length ? '' : 'Nothing right now', '<ul class="list">' + (items.join('') || '<li>All clear.</li>') + '</ul>');
+}
+
+export function renderPage(name, ctx) {
+  const { data, user, fetchedAt, demo, inlineCss, show } = ctx;
+  const href = (n) => (demo ? n + '.html' : (n === 'overview' ? '/' : '/' + n));
+  const t = TITLES[name] || TITLES.overview;
+  const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open };
+  const nav = '<nav class="tabs">' + PAGES.map(([k, l]) => '<a class="' + (k === name ? 'on' : '') + '" href="' + href(k) + '">' + esc(l) + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('') + '</nav>';
+  const notes = (name === 'newproduct' ? data.completeness.notes : []).map((n) => '<div class="note">' + esc(n) + '</div>').join('');
+  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data), pricing: () => bodyPricing(data), deals: () => bodyDeals(data), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
     (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css">') + '</head><body><div class="wrap">' +
-    '<header><div><h1>Product completeness</h1><div class="sub">What is set up for every product, and what is still missing. Read only: nothing here changes anything.' + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +
-    '<div class="bar"><span>Read ' + esc(fetchedAt) + '</span>' + (demo ? '' : '<a class="btn" href="/?refresh=1' + (show === 'issues' ? '&amp;show=issues' : '') + '">Refresh</a><a class="btn" href="/logout">Sign out' + (user ? ' (' + esc(user) + ')' : '') + '</a>') + '</div></header>' +
-    notes +
-    '<section class="tiles"><div class="card tile"><div class="k">Products</div><div class="v">' + t.products + '</div></div>' +
-    '<div class="card tile"><div class="k">Complete</div><div class="v">' + t.complete + '</div></div>' +
-    '<div class="card tile"><div class="k">With something missing</div><div class="v">' + t.withIssues + '</div></div>' +
-    '<div class="card tile"><div class="k">Open points</div><div class="v">' + t.issues + '</div></div></section>' +
-    '<nav class="tabs"><a class="' + (show === 'issues' ? '' : 'on') + '" href="/">All products</a><a class="' + (show === 'issues' ? 'on' : '') + '" href="/?show=issues">Only with something missing</a></nav>' +
-    '<section class="card"><div class="scroll"><table><thead><tr><th>Product</th>' + COLS.map(([, l]) => '<th>' + esc(l) + '</th>').join('') + '</tr></thead><tbody>' +
-    (rows || '<tr><td colspan="8">Nothing to show.</td></tr>') + '</tbody></table></div></section>' +
-    '<div class="foot">Done = set up and the status is OK. To check = exists but not finished or a status that is not OK yet. Missing = needs your action. Off = switched off on purpose (for example a sample with an empty price).</div>' +
-    '</div></body></html>';
+    '<header><div><h1>' + esc(t[0]) + '</h1><div class="sub">' + esc(t[1]) + ' Read only: nothing here changes anything.' + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +
+    '<div class="bar"><span>Read ' + esc(fetchedAt) + '</span>' + (demo ? '' : '<a class="btn" href="' + href(name) + '?refresh=1">Refresh</a><a class="btn" href="/logout">Sign out' + (user ? ' (' + esc(user) + ')' : '') + '</a>') + '</div></header>' +
+    nav + notes + body.split('__SELF__').join(href(name)) + '</div></body></html>';
 }
 
 export const loginPage = (msg) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><link rel="stylesheet" href="/app.css"></head><body>' +

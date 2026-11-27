@@ -4,7 +4,11 @@ import crypto from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { buildReport, statusState } from './completeness.js';
 import { demoTabs } from './demo-data.js';
-import { dashboardPage, esc, CSS } from './page.js';
+import { renderPage, esc, CSS, PAGES } from './page.js';
+import { customersReport, ordersReport, stockReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
+import { buildAll } from './server.js';
+import { demoShipTabs } from './demo-data.js';
+import { mkdirSync } from 'node:fs';
 import { makeCookieValue, readCookieValue, parseCookies, allowedList, isAllowed, loginUrl } from './auth.js';
 import { makeJwt, readTabs } from './google.js';
 
@@ -39,10 +43,28 @@ test('missing tab is reported, not a crash', () => {
   assert.ok(r.notes.length >= 5); assert.ok(r.products.length > 0);
 });
 
-test('page escapes sheet text and has no script', () => {
-  const evil = structuredClone(demoTabs); evil['4 Stock'][1][1] = '<img src=x onerror=alert(1)>';
-  const html = dashboardPage({ report: buildReport(evil), show: '', user: 'a@b.c', fetchedAt: 'now' });
-  assert.ok(!html.includes('<img src=x')); assert.ok(!/<script/i.test(html)); assert.equal(esc('<&">\''), '&lt;&amp;&quot;&gt;&#39;');
+test('every page escapes sheet text, has no script and shows no phone, street or private mail', () => {
+  const evil = structuredClone(demoTabs); evil['4 Stock'][1][1] = '<img src=x onerror=alert(1)>'; evil['Log'][1][2] = '<script>alert(1)</script>';
+  const data = buildAll(evil, demoShipTabs);
+  PAGES.forEach(([k]) => {
+    const html = renderPage(k, { data, show: '', user: 'a@b.c', fetchedAt: 'now' });
+    assert.ok(!html.includes('<img src=x'), k); assert.ok(!/<script/i.test(html), k);
+    assert.ok(!html.includes('+49') && !html.includes('+33') && !html.includes('x@example.test'), k + ' leaks shipment contact data');
+  });
+  assert.equal(esc('<&">\''), '&lt;&amp;&quot;&gt;&#39;');
+});
+
+test('customers, orders, stock, shipments, pricing, deals, activity', () => {
+  const c = customersReport(demoTabs); assert.equal(c.totals.pending, 2); assert.equal(c.totals.approved, 2); assert.equal(c.totals.needsAttention, 1);
+  assert.equal(c.approved[1].mail.state, 'warn'); assert.equal(c.approved[1].setup.state, 'bad'); assert.equal(c.approved[0].mail.state, 'ok');
+  const o = ordersReport(demoTabs); assert.equal(o.totals.open, 1); assert.equal(o.heldDone, 1); assert.equal(o.log[0].number, '2026-121');
+  const s = stockReport({ '4 Stock': [['SKU'], ['A', 'P', 'V', '5', 'no', '', 'v', 'i', 'l', '5', 'no'], ['B', 'P', 'V', '7', 'no', '', 'v', 'i', 'l', '5', 'no'], ['C', 'P', 'V', '0', 'no', '', 'v', 'i', 'l', '0', 'no'], ['D', 'P', 'V', '1', 'no', 'NOT applied: Quantity must be a whole number', 'v', 'i', 'l', '1', 'no']] });
+  assert.deepEqual(s.list.map((x) => x.sku + ':' + x.st.state), ['D:bad', 'B:warn', 'C:off', 'A:ok']);
+  const sh = shipmentsReport(demoShipTabs); assert.equal(sh.totals.ready, 1); assert.equal(sh.totals.missing, 1); assert.equal(sh.totals.shipped, 1);
+  assert.equal(shipmentsReport({}).warehouses.length, 0);
+  const p = pricingReport(demoTabs); assert.equal(p.list[0].tiers[0].breaks[0], '20.00'); assert.equal(p.list[0].tiers[0].box, '17.00');
+  const dl = dealsReport(demoTabs); assert.equal(dl.list[1].kind, 'Free shipping'); assert.equal(dl.list[2].kind, 'Store discount 10 %'); assert.equal(dl.list[0].kind, 'Special price: full box');
+  const a = activityReport(demoTabs); assert.equal(a.totals.errors, 1); assert.equal(a.list[0].msg, 'Special deals pushed: 2 lines');
 });
 
 test('cookies: signed, tamper and expiry are refused', () => {
@@ -87,8 +109,9 @@ test('readTabs: only existing tabs are requested, GET only', async () => {
   assert.ok(!sheetCalls.some((c) => c[0].includes('Nope')));
 });
 
-test('write the example page', () => {
-  const html = dashboardPage({ report: buildReport(demoTabs), show: '', user: '', fetchedAt: 'example', inlineCss: true, demo: true });
-  writeFileSync(new URL('./example-page.html', import.meta.url), html);
-  assert.ok(html.length > 3000 && CSS.length > 100);
+test('write the example pages', () => {
+  const data = buildAll(demoTabs, demoShipTabs);
+  mkdirSync(new URL('./example-pages/', import.meta.url), { recursive: true });
+  PAGES.forEach(([k]) => writeFileSync(new URL('./example-pages/' + k + '.html', import.meta.url), renderPage(k, { data, show: '', user: '', fetchedAt: 'example', inlineCss: true, demo: true })));
+  assert.ok(CSS.length > 100);
 });

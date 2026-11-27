@@ -3,25 +3,31 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { readTabs } from './google.js';
 import { buildReport } from './completeness.js';
-import { dashboardPage, loginPage, CSS } from './page.js';
+import { renderPage, loginPage, CSS, PAGES } from './page.js';
+import { customersReport, ordersReport, stockReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
 import { makeCookieValue, readCookieValue, parseCookies, cookie, allowedList, isAllowed, loginUrl, emailFromCode } from './auth.js';
 
 const env = process.env;
 const cfg = { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, baseUrl: String(env.BASE_URL || '').replace(/\/+$/, ''),
-  secret: env.SESSION_SECRET, sheetId: env.SHEET_ID, allowed: allowedList(env.ALLOWED_EMAILS) };
+  secret: env.SESSION_SECRET, sheetId: env.SHEET_ID, shipSheetId: env.SHIPMENTS_SHEET_ID || '', allowed: allowedList(env.ALLOWED_EMAILS) };
 let sa = null;
 try { sa = env.GOOGLE_SERVICE_ACCOUNT_JSON ? JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON) : null; } catch { sa = null; }
 const missing = Object.entries({ GOOGLE_CLIENT_ID: cfg.clientId, GOOGLE_CLIENT_SECRET: cfg.clientSecret, BASE_URL: cfg.baseUrl, SHEET_ID: cfg.sheetId,
-  ALLOWED_EMAILS: cfg.allowed.length ? 'x' : '', GOOGLE_SERVICE_ACCOUNT_JSON: sa ? 'x' : '' }).filter(([, v]) => !v).map(([k]) => k);
+  ALLOWED_EMAILS: cfg.allowed.length ? 'x' : '', GOOGLE_SERVICE_ACCOUNT_JSON: sa && sa.client_email && sa.private_key ? 'x' : '' }).filter(([, v]) => !v).map(([k]) => k);
 if (!cfg.secret || cfg.secret.length < 32) missing.push('SESSION_SECRET (at least 32 characters)');
 
-const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details'];
-let cache = { at: 0, report: null, when: '' };
-async function getReport(force) {
+const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Log'];
+let cache = { at: 0, data: null, when: '' };
+export function buildAll(tabs, shipTabs) {
+  return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
+}
+async function getData(force) {
   const now = Date.now();
-  if (cache.report && (!force || now - cache.at < 15000) && now - cache.at < 120000) return cache;   // at most one read per 15 s; fresh for 2 min
+  if (cache.data && (!force || now - cache.at < 15000) && now - cache.at < 120000) return cache;   // at most one read per 15 s; fresh for 2 min
   const tabs = await readTabs(sa, cfg.sheetId, TABS);
-  cache = { at: now, report: buildReport(tabs), when: new Date(now).toLocaleString('en-GB', { timeZone: 'Europe/Bratislava' }) };
+  let ship = {};
+  if (cfg.shipSheetId) { try { ship = await readTabs(sa, cfg.shipSheetId, ['New shipments']); } catch (e) { console.log('shipments sheet not readable'); } }
+  cache = { at: now, data: buildAll(tabs, ship), when: new Date(now).toLocaleString('en-GB', { timeZone: 'Europe/Bratislava' }) };
   return cache;
 }
 
@@ -58,9 +64,10 @@ export const server = http.createServer(async (req, res) => {
     if (p === '/logout') return redirect(res, '/', { 'set-cookie': cookie('sid', '', 0) });
     const sess = readCookieValue(cfg.secret, ck.sid);
     if (!sess || !isAllowed(sess.e, cfg.allowed)) return send(res, 200, loginPage(''));
-    if (p === '/') {
-      const c = await getReport(url.searchParams.get('refresh') === '1');
-      return send(res, 200, dashboardPage({ report: c.report, show: url.searchParams.get('show'), user: sess.e, fetchedAt: c.when }));
+    const page = p === '/' ? 'overview' : p.slice(1);
+    if (PAGES.some(([k]) => k === page)) {
+      const c = await getData(url.searchParams.get('refresh') === '1');
+      return send(res, 200, renderPage(page, { data: c.data, show: url.searchParams.get('show'), user: sess.e, fetchedAt: c.when }));
     }
     return send(res, 404, 'Not found', 'text/plain');
   } catch (e) {
