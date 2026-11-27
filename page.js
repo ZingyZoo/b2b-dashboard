@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // The pages. Everything that comes from the sheets is escaped. No scripts at all (strict content security policy).
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -40,6 +41,7 @@ h2{margin:0;font-size:17px}.sec{margin-bottom:20px;overflow:hidden}.sech{display
 `;
 
 
+export const CSS_VERSION = crypto.createHash('sha256').update(CSS).digest('hex').slice(0, 10);   // changes whenever the style changes, so a browser never keeps an old stylesheet
 const STATE_LABEL = { ok: 'Done', warn: 'To check', bad: 'Missing', off: 'Off' };
 const COLS = [['box', 'Full box'], ['boxdata', 'Box weight and size'], ['boxstock', 'Box stock row'], ['sample', 'Sample'], ['qbo', 'QuickBooks mapping'], ['price', 'Prices (3 tiers)'], ['details', 'Product details']];
 const chip = (s, label) => '<span class="chip ' + s + '"><i></i>' + esc(label) + '</span>';
@@ -155,7 +157,7 @@ export function renderPage(name, ctx) {
   const notes = (name === 'newproduct' ? data.completeness.notes : []).map((n) => '<div class="note">' + esc(n) + '</div>').join('');
   const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data), pricing: () => bodyPricing(data), deals: () => bodyDeals(data), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
-    (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css">') + '</head><body><div class="shell">' +
+    (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css?v=' + CSS_VERSION + '">') + '</head><body><div class="shell">' +
     '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>Dashboard, read only</span></div>' + nav +
     (demo ? '<div class="who">Example data only.</div>' : '<div class="who">' + (user ? esc(user) + '<br>' : '') + '<a href="/logout">Sign out</a></div>') + '</aside>' +
     '<main class="main"><header><div><h1>' + esc(t[0]) + '</h1><div class="sub">' + esc(t[1]) + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +

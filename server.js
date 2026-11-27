@@ -46,7 +46,7 @@ export const server = http.createServer(async (req, res) => {
     const p = url.pathname;
     if (p === '/health') return send(res, 200, JSON.stringify({ ok: true, service: 'b2b-dashboard', configured: missing.length === 0, missing }), 'application/json');
     if (missing.length) return send(res, 503, loginPage('Not configured yet. Missing settings: ' + missing.join(', ')));
-    if (p === '/app.css') return send(res, 200, CSS, 'text/css; charset=utf-8', { 'cache-control': 'public, max-age=3600' });
+    if (p === '/app.css') return send(res, 200, CSS, 'text/css; charset=utf-8', { 'cache-control': 'public, max-age=86400, immutable' });
     const ck = parseCookies(req.headers.cookie);
     if (p === '/login') {
       const state = crypto.randomBytes(24).toString('base64url');
