@@ -3,19 +3,27 @@ export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => 
 
 export const CSS = `
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#F4F3EF;color:#1B1B1A;line-height:1.45}
-a{color:inherit}.wrap{max-width:1280px;margin:0 auto;padding:28px 24px 60px}
-header{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-bottom:22px}
-h1{margin:0;font-size:28px;letter-spacing:-.02em}.sub{color:#5A5852;font-size:14px;margin-top:4px}
+a{color:inherit}.shell{display:flex;flex-wrap:wrap;min-height:100vh}
+.side{flex:1 1 230px;max-width:250px;min-width:210px;box-sizing:border-box;padding:26px 16px;border-right:1px solid #E4E2DC;display:flex;flex-direction:column;gap:4px}
+.brand{padding:0 12px 18px;font-size:17px;font-weight:700;letter-spacing:-.01em}.brand span{display:block;font-size:12px;font-weight:500;color:#5A5852;margin-top:2px}
+.nav{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:500;color:#3A3935;text-decoration:none}
+.nav:hover{background:#EAE8E2}.nav.on{background:#fff;color:#1B1B1A;font-weight:600;box-shadow:0 0 0 1px #E4E2DC}
+.nav b{font-size:12px;background:#BC1919;color:#fff;border-radius:999px;padding:1px 8px;font-weight:600}
+.side .who{margin-top:auto;padding:16px 12px 0;font-size:12px;color:#5A5852;line-height:1.5;word-break:break-all}.side .who a{display:inline-block;margin-top:6px;font-weight:600}
+.main{flex:999 1 560px;min-width:0;box-sizing:border-box;padding:28px 32px 60px;max-width:1500px}
+@media (max-width:820px){.side{max-width:none;flex-basis:100%;border-right:0;border-bottom:1px solid #E4E2DC;flex-direction:row;flex-wrap:wrap;padding:14px 12px}.brand{width:100%;padding-bottom:6px}.side .who{display:none}.main{padding:20px 16px 48px}}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid #E4E2DC}
+h1{margin:0;font-size:26px;letter-spacing:-.02em}.sub{color:#5A5852;font-size:14px;margin-top:4px}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:#5A5852}
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #1B1B1A;background:#fff;color:#1B1B1A;font-weight:600;font-size:14px;text-decoration:none}
 .btn.red{background:#BC1919;border-color:#BC1919;color:#fff}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:22px}
 .card{background:#fff;border:1px solid #E4E2DC;border-radius:14px}.tile{padding:18px 20px}
-.tile .k{font-size:13px;color:#5A5852;font-weight:500}.tile .v{font-size:34px;font-weight:700;letter-spacing:-.02em;margin-top:4px}
+.tile .k{font-size:13px;color:#5A5852;font-weight:500}.tile .v{font-size:30px;font-weight:700;letter-spacing:-.02em;margin-top:4px}
 .tabs{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}.tabs a{padding:10px 16px;min-height:44px;display:inline-flex;align-items:center;border-radius:999px;border:1px solid #D9D6CE;background:#fff;text-decoration:none;font-size:14px;font-weight:600}
 .tabs a.on{background:#1B1B1A;color:#fff;border-color:#1B1B1A}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}
-th{font-size:12px;font-weight:600;color:#5A5852;text-align:left;padding:12px;border-bottom:1px solid #E4E2DC;white-space:nowrap}
+.scroll{overflow-x:auto}.scroll td:first-child{min-width:170px}table{border-collapse:collapse;width:100%}
+th{font-size:12px;font-weight:600;color:#5A5852;text-align:left;padding:12px;border-bottom:1px solid #E4E2DC;white-space:nowrap;background:#FAF9F6}
 td{font-size:14px;padding:12px;border-bottom:1px solid #EFEDE8;vertical-align:top}tr:last-child td{border-bottom:0}
 .p b{display:block}.p span{font-size:12px;color:#5A5852}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
@@ -27,8 +35,8 @@ td{font-size:14px;padding:12px;border-bottom:1px solid #EFEDE8;vertical-align:to
 .foot{margin-top:20px;font-size:12px;color:#5A5852}
 .login{max-width:420px;margin:12vh auto;padding:28px;text-align:center}
 .tabs a b{margin-left:8px;background:#BC1919;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
-h2{margin:0;font-size:17px}.sec{margin-bottom:22px}.sech{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding:16px 20px 4px}.hint{font-size:13px;color:#5A5852}
-.list{margin:0;padding:0 20px 16px;list-style:none;display:flex;flex-direction:column;gap:10px}.list li{border:1px solid #E4E2DC;border-radius:10px;padding:10px 14px;font-size:14px}.list a{font-weight:600}
+h2{margin:0;font-size:17px}.sec{margin-bottom:20px;overflow:hidden}.sech{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding:16px 20px 4px}.hint{font-size:13px;color:#5A5852}
+.list{margin:0;padding:0 20px 16px;list-style:none;display:flex;flex-direction:column;gap:10px}.list li{border:1px solid #E4E2DC;border-radius:10px;padding:10px 14px;font-size:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.list li .chip{min-width:92px;justify-content:center}.list a{font-weight:600;text-decoration:none}.list a:hover{text-decoration:underline}
 `;
 
 
@@ -126,7 +134,7 @@ function bodyShipments(d) {
 function bodyOverview(d, href) {
   const c = d.completeness.totals, cu = d.customers.totals, o = d.orders.totals, s = d.stock.totals, sh = d.shipments.totals;
   const items = [];
-  d.orders.heldOpen.slice(0, 5).forEach((h) => items.push('<li>' + chip('bad', 'Held') + ' <a href="' + href('orders') + '">Order ' + esc(h.order) + '</a>: ' + esc(h.why) + '</li>'));
+  d.orders.heldOpen.slice(0, 5).forEach((h) => items.push('<li>' + chip('bad', 'Held') + '<span><a href="' + href('held') + '">Order ' + esc(h.order) + '</a>: ' + esc(h.why) + '</span></li>'));
   if (cu.pending) items.push('<li>' + chip('warn', 'Approval') + ' <a href="' + href('customers') + '">' + cu.pending + ' registration(s) waiting for your approval</a></li>');
   if (cu.needsAttention) items.push('<li>' + chip('warn', 'Customers') + ' <a href="' + href('customers') + '">' + cu.needsAttention + ' approved customer(s) with a setup problem or e-mail not sent</a></li>');
   if (s.notApplied) items.push('<li>' + chip('bad', 'Stock') + ' <a href="' + href('stock') + '">' + s.notApplied + ' stock change(s) not applied in Shopify</a></li>');
@@ -143,14 +151,16 @@ export function renderPage(name, ctx) {
   const href = (n) => (demo ? n + '.html' : (n === 'overview' ? '/' : '/' + n));
   const t = TITLES[name] || TITLES.overview;
   const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open };
-  const nav = '<nav class="tabs">' + PAGES.map(([k, l]) => '<a class="' + (k === name ? 'on' : '') + '" href="' + href(k) + '">' + esc(l) + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('') + '</nav>';
+  const nav = PAGES.map(([k, l]) => '<a class="nav' + (k === name ? ' on' : '') + '" href="' + href(k) + '"><span>' + esc(l) + '</span>' + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('');
   const notes = (name === 'newproduct' ? data.completeness.notes : []).map((n) => '<div class="note">' + esc(n) + '</div>').join('');
   const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data), pricing: () => bodyPricing(data), deals: () => bodyDeals(data), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
-    (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css">') + '</head><body><div class="wrap">' +
-    '<header><div><h1>' + esc(t[0]) + '</h1><div class="sub">' + esc(t[1]) + ' Read only: nothing here changes anything.' + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +
-    '<div class="bar"><span>Read ' + esc(fetchedAt) + '</span>' + (demo ? '' : '<a class="btn" href="' + href(name) + '?refresh=1">Refresh</a><a class="btn" href="/logout">Sign out' + (user ? ' (' + esc(user) + ')' : '') + '</a>') + '</div></header>' +
-    nav + notes + body.split('__SELF__').join(href(name)) + '</div></body></html>';
+    (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css">') + '</head><body><div class="shell">' +
+    '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>Dashboard, read only</span></div>' + nav +
+    (demo ? '<div class="who">Example data only.</div>' : '<div class="who">' + (user ? esc(user) + '<br>' : '') + '<a href="/logout">Sign out</a></div>') + '</aside>' +
+    '<main class="main"><header><div><h1>' + esc(t[0]) + '</h1><div class="sub">' + esc(t[1]) + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +
+    '<div class="bar"><span>Read ' + esc(fetchedAt) + '</span>' + (demo ? '' : '<a class="btn" href="' + href(name) + '?refresh=1">Refresh</a>') + '</div></header>' +
+    notes + body.split('__SELF__').join(href(name)) + '</main></div></body></html>';
 }
 
 export const loginPage = (msg) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><link rel="stylesheet" href="/app.css"></head><body>' +
