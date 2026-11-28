@@ -67,7 +67,7 @@ export const server = http.createServer(async (req, res) => {
     const page = p === '/' ? 'overview' : p.slice(1);
     if (PAGES.some(([k]) => k === page)) {
       const c = await getData(url.searchParams.get('refresh') === '1');
-      return send(res, 200, renderPage(page, { data: c.data, show: url.searchParams.get('show'), user: sess.e, fetchedAt: c.when }));
+      return send(res, 200, renderPage(page, { data: c.data, show: url.searchParams.get('show'), q: url.searchParams.get('q'), user: sess.e, fetchedAt: c.when }));
     }
     return send(res, 404, 'Not found', 'text/plain');
   } catch (e) {

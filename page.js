@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { applySearch, isSearchable, cleanQuery } from './search.js';
 // The pages. Everything that comes from the sheets is escaped. No scripts at all (strict content security policy).
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -23,6 +24,7 @@ h1{margin:0;font-size:26px;letter-spacing:-.02em}.sub{color:#5A5852;font-size:14
 .tile .k{font-size:13px;color:#5A5852;font-weight:500}.tile .v{font-size:30px;font-weight:700;letter-spacing:-.02em;margin-top:4px}
 .tabs{display:flex;gap:8px;margin:0 0 14px;flex-wrap:wrap}.tabs a{padding:10px 16px;min-height:44px;display:inline-flex;align-items:center;border-radius:999px;border:1px solid #D9D6CE;background:#fff;text-decoration:none;font-size:14px;font-weight:600}
 .tabs a.on{background:#1B1B1A;color:#fff;border-color:#1B1B1A}
+.search{display:flex;gap:8px;flex-wrap:wrap}.search input{min-height:44px;min-width:220px;padding:0 14px;border:1px solid #CFCBC1;border-radius:10px;font:inherit;font-size:14px;background:#fff;color:#1B1B1A}.search input:focus{outline:2px solid #1B1B1A;outline-offset:1px}.search button{cursor:pointer;font:inherit;font-size:14px}.found{margin:0 0 14px;font-size:14px;color:#3A3935}.found a{font-weight:600}
 .scroll{overflow-x:auto}.scroll td:first-child{min-width:170px}table{border-collapse:collapse;width:100%}
 th{font-size:12px;font-weight:600;color:#5A5852;text-align:left;padding:12px;border-bottom:1px solid #E4E2DC;white-space:nowrap;background:#FAF9F6}
 td{font-size:14px;padding:12px;border-bottom:1px solid #EFEDE8;vertical-align:top}tr:last-child td{border-bottom:0}
@@ -149,7 +151,10 @@ function bodyOverview(d, href) {
 }
 
 export function renderPage(name, ctx) {
-  const { data, user, fetchedAt, demo, inlineCss, show } = ctx;
+  const { user, fetchedAt, demo, inlineCss, show } = ctx;
+  const q = demo ? '' : cleanQuery(ctx.q);
+  const searched = applySearch(name, ctx.data, q);
+  const data = searched.data;
   const href = (n) => (demo ? n + '.html' : (n === 'overview' ? '/' : '/' + n));
   const t = TITLES[name] || TITLES.overview;
   const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open };
@@ -161,8 +166,9 @@ export function renderPage(name, ctx) {
     '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>Dashboard, read only</span></div>' + nav +
     (demo ? '<div class="who">Example data only.</div>' : '<div class="who">' + (user ? esc(user) + '<br>' : '') + '<a href="/logout">Sign out</a></div>') + '</aside>' +
     '<main class="main"><header><div><h1>' + esc(t[0]) + '</h1><div class="sub">' + esc(t[1]) + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +
-    '<div class="bar"><span>Read ' + esc(fetchedAt) + '</span>' + (demo ? '' : '<a class="btn" href="' + href(name) + '?refresh=1">Refresh</a>') + '</div></header>' +
-    notes + body.split('__SELF__').join(href(name)) + '</main></div></body></html>';
+    '<div class="bar">' + (demo || !isSearchable(name) ? '' : '<form class="search" method="get" action="' + href(name) + '" role="search"><input type="search" name="q" value="' + esc(q) + '" placeholder="Search SKU, product, customer, order..." aria-label="Search this page" maxlength="100" autocomplete="off"><button class="btn red" type="submit">Search</button></form>') +
+    '<span>Read ' + esc(fetchedAt) + '</span>' + (demo ? '' : '<a class="btn" href="' + href(name) + '?refresh=1' + (q ? '&amp;q=' + encodeURIComponent(q) : '') + '">Refresh</a>') + '</div></header>' +
+    notes + (q && searched.shown !== null ? '<p class="found">' + (searched.shown ? 'Showing <b>' + searched.shown + '</b> of ' + searched.total + ' for "' + esc(q) + '".' : 'Nothing found for "<b>' + esc(q) + '</b>".') + ' <a href="' + href(name) + '">Clear search</a></p>' : '') + body.split('__SELF__').join(href(name)) + '</main></div></body></html>';
 }
 
 export const loginPage = (msg) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><link rel="stylesheet" href="/app.css"></head><body>' +
