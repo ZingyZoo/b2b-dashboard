@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { applySearch, isSearchable, cleanQuery } from './search.js';
+import { RULE_FIELDS } from './actions.js';
+const BREAK_LABELS_TXT = ['1 kg', '4 kg', '8 kg', '12 kg', '15 kg'];
 // The pages. Everything that comes from the sheets is escaped. No scripts at all (strict content security policy).
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -48,6 +50,11 @@ h2{margin:0;font-size:17px}.sec{margin-bottom:20px;overflow:hidden}.sech{display
 .form .wide{grid-column:1/-1}.chk{flex-direction:row!important;align-items:center;gap:10px!important;min-height:44px}.chk input{width:20px;height:20px}
 .pgrid th,.pgrid td{padding:8px 10px}.pgrid .fld{min-width:84px;width:110px}
 .confirm{padding:20px}.confirm p{font-size:16px;margin:0 0 12px}.confirm ul{margin:0 0 18px;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}.confirm .row{display:flex;gap:10px;flex-wrap:wrap}
+.tag{font-style:normal;font-size:11px;font-weight:600;margin-left:8px;padding:1px 7px;border-radius:999px;background:#FBEFD5;color:#764600}
+.rules{padding:6px 20px 8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}.rule label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}.rule label span{font-weight:400;color:#5A5852}.rule .fld{max-width:160px}
+.rule .help{margin:6px 0 0;font-size:12px;color:#5A5852;line-height:1.45}.rule .rv{font-size:20px;font-weight:700}
+.mbox h3{margin:16px 0 8px;font-size:14px}.mgrid.two{margin:10px 0 14px}.autochk{width:20px;height:20px;vertical-align:middle;margin:0 8px 0 0}.mbox .chk{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+.autochk:checked~.manual{display:none}.autochk:not(:checked)~.autoinfo{display:none}.mbox .ro{margin:4px 0 8px}
 .ro{font-size:12px;color:#5A5852}.why{margin:0 12px 12px;padding:8px 10px;border-radius:8px;background:#FBEFD5;color:#764600;font-size:12px;line-height:1.4}
 .tierbtn{display:block;min-width:150px;padding:8px 12px;border:1px solid #D9D6CE;border-radius:10px;background:#fff;text-decoration:none;font-size:13px;line-height:1.5;color:#1B1B1A}
 a.tierbtn:hover,a.tierbtn:focus{border-color:#1B1B1A;background:#FAF9F6}.tierbtn span{display:block;color:#5A5852}.tierbtn b{font-weight:600}.tierbtn.static{background:transparent;border-color:transparent;padding-left:0}
@@ -73,8 +80,8 @@ export const PAGES = [['overview', 'Overview'], ['customers', 'Customers'], ['or
   ['shipments', 'Shipments'], ['activity', 'Activity log'], ['newproduct', 'Add a product']];
 const TITLES = { overview: ['Overview', 'Everything that needs your attention, from all the sheets.'], customers: ['Customers', 'Pending, approved and not approved customers with their VAT treatment and validity.'],
   orders: ['Orders', 'The latest invoices.'], held: ['Held orders', 'Orders the invoicing service stopped, and why.'], stock: ['Stock', 'The stock tab of the sheet against what was last applied in Shopify.'],
-  pricing: ['Pricing', 'The prices of the 3 tiers per product, as typed in the sheet.'], deals: ['Special offers', 'Special prices, store discounts and free shipping per customer.'],
-  shipments: ['Shipments', 'Orders to prepare and ship, split by warehouse.'], activity: ['Activity log', 'The latest entries of the Log tab.'], pricingedit: ['Edit prices', 'Change the prices of one product. You see a summary before anything is written.'], confirm: ['Please confirm', 'Nothing has been changed yet.'], newproduct: ['Add a product', 'The steps for a new product, and what is still missing for every product.'] };
+  pricing: ['Pricing', 'The prices of the 3 tiers per product, calculated from two full box prices and the price rules.'], deals: ['Special offers', 'Special prices, store discounts and free shipping per customer.'],
+  shipments: ['Shipments', 'Orders to prepare and ship, split by warehouse.'], activity: ['Activity log', 'The latest entries of the Log tab.'], confirm: ['Please confirm', 'Nothing has been changed yet.'], newproduct: ['Add a product', 'The steps for a new product, and what is still missing for every product.'] };
 
 function bodyProducts(d, show) {
   const r = d.completeness, list = show === 'issues' ? r.products.filter((p) => p.issues > 0) : r.products, t = r.totals;
@@ -155,31 +162,50 @@ function bodyStock(d, ctx) {
       table(['Product', 'SKU', 'Quantity (sheet)', 'Last applied', 'Allow at 0', 'Status'].concat(w ? ['Change'] : []), rows));
 }
 function bodyPricing(d, ctx) {
-  const r = d.pricing, w = !!ctx.canWrite;
-  const LAB = ['from 1 kg', 'from 4 kg', 'from 8 kg', 'from 12 kg', 'from 15 kg', 'Full box, per kg'];
+  const r = d.pricing, w = !!ctx.canWrite, R = r.rules;
   const tierCell = (x, i, t) => {
-    const T = x.tiers[t], inner = '<b>TIER ' + (t + 1) + '</b><span>1 kg: ' + esc(T.breaks[0] || '-') + '</span><span>Full box: ' + esc(T.box || '-') + '</span>';
-    return w ? '<a class="tierbtn" href="#m' + i + '-' + t + '" aria-label="Edit TIER ' + (t + 1) + ' of ' + esc(x.sku) + '">' + inner + '</a>' : '<div class="tierbtn static">' + inner + '</div>';
+    const T = x.tiers[t], tag = x.manualTiers[t] ? '<em class="tag">typed</em>' : '';
+    const inner = '<b>TIER ' + (t + 1) + tag + '</b><span>1 kg: ' + esc(T.breaks[0] || '-') + '</span><span>Full box: ' + esc(T.box || '-') + '</span>';
+    return '<div class="tierbtn static">' + inner + '</div>';
   };
-  const rows = r.list.map((x, i) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + [0, 1, 2].map((t) => cell(tierCell(x, i, t))).join('') + stCell(x.st) + '</tr>').join('');
-  const modals = w ? r.list.map((x, i) => '<form method="post" action="/pricing/save">' + csrfField(ctx) + hid('sku', x.sku) + x.raw.map((v, k) => hid('e' + k, v)).join('') +
-    [0, 1, 2].map((t) => '<div class="modal" id="m' + i + '-' + t + '" role="dialog" aria-label="Edit TIER ' + (t + 1) + ' of ' + esc(x.sku) + '"><a class="mback" href="#close" aria-label="Close"></a><div class="mbox">' +
-      '<h2>' + esc(x.product) + ' (' + esc(x.sku) + ')</h2><p class="ro">TIER ' + (t + 1) + ', EUR per kg. A price must not be higher than the break before it. Leave a break empty to skip it.</p><div class="mgrid">' +
-      LAB.map((l, j) => { const k = t * 6 + j; return '<label' + (j === 5 ? ' class="box"' : '') + '>' + esc(l) + '<input class="fld" name="v' + k + '" value="' + esc(x.raw[k]) + '" inputmode="decimal" maxlength="9"></label>'; }).join('') +
-      '</div><div class="mrow"><button class="btn red small" type="submit">Review the changes</button><a class="btn small" href="#close">Cancel</a></div></div></div>').join('') + '</form>').join('') : '';
-  return '<section class="tiles">' + tile('Products', r.totals.items) + tile('Status OK', r.totals.ok) + tile('To look at', r.totals.problems) + '</section>' +
-    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
-    section('Prices per kg, EUR', w ? 'Click a tier to change its prices. You see a summary before anything is written.' : 'Per product and tier. The other breaks are in the sheet tab Pricing all tiers', table(['Product', 'SKU', 'Tier 1', 'Tier 2', 'Tier 3', 'Status'], rows)) + modals;
-}
-function bodyPricingEdit(d, ctx) {
-  const x = d.pricing.list.find((p) => p.sku === ctx.sku);
-  if (!x) return '<div class="note">This SKU is not in the pricing tab.</div><a class="btn" href="/pricing">Back to Pricing</a>';
-  const labels = ['from 1 kg', 'from 4 kg', 'from 8 kg', 'from 12 kg', 'from 15 kg', 'Full box, per kg'];
-  const head = ['Tier'].concat(labels);
-  const rows = [0, 1, 2].map((t) => '<tr>' + cell('<b>TIER ' + (t + 1) + '</b>') + labels.map((l, i) => { const k = t * 6 + i; return cell('<input class="fld" name="v' + k + '" value="' + esc(x.raw[k]) + '" inputmode="decimal" maxlength="9" aria-label="TIER ' + (t + 1) + ' ' + esc(l) + '">' + hid('e' + k, x.raw[k])); }).join('') + '</tr>').join('');
-  return '<form method="post" action="/pricing/save">' + csrfField(ctx) + hid('sku', x.sku) +
-    section(x.product + ' (' + x.sku + ')', 'EUR per kg. A price must not be higher than the break before it. Leave a break empty to skip it.', table(head, rows).replace('<table>', '<table class="pgrid">') +
-      '<div class="form"><div class="wide ro">Status now: ' + esc(x.st.text || STATE_LABEL[x.st.state]) + '. The full box price needs the box variant and its weight in the Boxes tab.</div><div class="wide"><button class="btn red small" type="submit">Review the changes</button> <a class="btn small" href="/pricing">Cancel</a></div></div>') + '</form>';
+  const rows = r.list.map((x, i) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + [0, 1, 2].map((t) => cell(tierCell(x, i, t))).join('') + cell(chip(x.st.state, /^OK/.test(x.st.text) ? 'OK, in Shopify' : String(x.st.text || STATE_LABEL[x.st.state]).slice(0, 60))) +
+    (w ? cell('<a class="btn small" href="#m' + i + '" aria-label="Edit the prices of ' + esc(x.sku) + '">Edit</a>') : '') + '</tr>').join('');
+
+  // the rules at the top
+  let rules;
+  if (!R.exists) rules = section('Price rules', 'Not set up yet', '<div class="form"><div class="wide ro">The prices are still typed one by one. To calculate them from two full box prices, run once in the sheet: B2B Sync > Tier prices: calculate all prices from the 2 full box prices. This section then shows the rules.</div></div>');
+  else {
+    const fields = RULE_FIELDS.map((f, i) => '<div class="rule"><label for="r' + i + '">' + esc(f.label) + ' <span>(' + esc(f.unit) + ')</span></label>' +
+      (w ? '<input class="fld" id="r' + i + '" name="r' + i + '" value="' + esc(R.values[i] || '') + '" inputmode="decimal" maxlength="8" autocomplete="off">' + hid('x' + i, R.values[i] || '') : '<div class="rv">' + esc(R.values[i] || 'empty') + '</div>') + '<p class="help">' + esc(f.help) + '</p></div>').join('');
+    rules = section('Price rules', w ? 'Change a number and press "Review the changes". You see the effect before anything is written.' : 'The numbers behind the calculated prices',
+      (w ? '<form method="post" action="/rules/save">' + csrfField(ctx) : '<div>') + '<div class="rules">' + fields + '</div>' +
+      (w ? '<div class="form"><div class="wide"><button class="btn red small" type="submit">Review the changes</button></div></div></form>' : '</div>') +
+      '<div class="form"><div class="wide ro">How it works: you type only the full box price of TIER 1 and of TIER 3 for each product. TIER 1 repacked = TIER 1 full box + surcharge. TIER 3 repacked = TIER 3 full box + the surcharge of the quantity. TIER 2 full box = TIER 3 full box x multiplier, rounded up to 10 cents; TIER 2 repacked = TIER 2 full box + the surcharge of the quantity.</div></div>');
+  }
+  const push = w && r.totals.waiting ? '<section class="card sec"><div class="sech"><h2>' + r.totals.waiting + ' product(s) with prices that are not in Shopify yet</h2><span class="hint">Look at the rows with the status "Changed" in the table, then push.</span></div>' +
+    '<form class="form" method="post" action="/pricing/push">' + csrfField(ctx) + '<div class="wide"><button class="btn red small" type="submit">Push the changed prices to Shopify</button></div></form></section>' : '';
+
+  // the Edit pop-ups: one per product, opened with the Edit button (no script: the address #m3 opens the pop-up of the 4th product)
+  const modals = w ? r.list.map((x, i) => {
+    const tierFields = [0, 1, 2].map((t) => {
+      const cells = [0, 1, 2, 3, 4, 5].filter((j) => !(t === 0 && j >= 1 && j <= 5) && !(t === 2 && j === 5)).map((j) => { const k = t * 6 + j;
+        return '<label>' + (j === 5 ? 'Full box, per kg' : 'From ' + BREAK_LABELS_TXT[j]) + '<input class="fld" name="v' + k + '" value="' + esc(x.raw[k]) + '" inputmode="decimal" maxlength="9" autocomplete="off"></label>'; }).join('');
+      return '<h3>TIER ' + (t + 1) + (t === 0 ? ' (repacked 1 kg)' : '') + '</h3><div class="mgrid">' + cells + '</div>';
+    }).join('');
+    return '<div class="modal" id="m' + i + '" role="dialog" aria-label="Edit the prices of ' + esc(x.sku) + '"><a class="mback" href="#close" aria-label="Close"></a>' +
+      '<form class="mbox" method="post" action="/pricing/save">' + csrfField(ctx) + hid('sku', x.sku) + x.raw.map((v, k) => hid('e' + k, v)).join('') +
+      '<h2>' + esc(x.product) + ' (' + esc(x.sku) + ')</h2>' +
+      '<div class="mgrid two"><label>TIER 1: full box, per kg<input class="fld" name="t1" value="' + esc(x.raw[5]) + '" inputmode="decimal" maxlength="9" autocomplete="off"></label>' +
+      '<label>TIER 3: full box, per kg<input class="fld" name="t3" value="' + esc(x.raw[17]) + '" inputmode="decimal" maxlength="9" autocomplete="off"></label></div>' +
+      '<input type="checkbox" class="autochk" id="a' + i + '" name="auto" value="yes"' + (x.auto ? ' checked' : '') + '><label class="chk" for="a' + i + '">Use the automated formulas</label>' +
+      '<p class="ro autoinfo">All other prices (TIER 1 repacked, TIER 2, TIER 3 repacked) are calculated from these two prices with the rules at the top of the page' + (x.anyFx && !x.auto ? '. This product has typed prices: they go back to the formula' : '') + '.</p>' +
+      '<div class="manual"><p class="ro">Untick the box to type your own numbers. Only the prices you change are replaced; every other price keeps its formula.</p>' + tierFields + '</div>' +
+      '<div class="mrow"><button class="btn red small" type="submit">Review the changes</button><a class="btn small" href="#close">Cancel</a></div></form></div>';
+  }).join('') : '';
+
+  return '<section class="tiles">' + tile('Products', r.totals.items) + tile('Calculated by formula', r.totals.auto) + tile('Status OK', r.totals.ok) + tile('Not in Shopify yet', r.totals.waiting) + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + rules + push +
+    section('Prices per kg, EUR', w ? 'Press Edit to change the prices of one product.' : 'Per product and tier. The other breaks are in the sheet tab Pricing all tiers', table(['Product', 'SKU', 'Tier 1', 'Tier 2', 'Tier 3', 'Status'].concat(w ? ['Edit'] : []), rows)) + modals;
 }
 function bodyConfirm(ctx) {
   const c = ctx.confirm;
@@ -213,7 +239,7 @@ function bodyOverview(d, href) {
 
 export function renderPage(name, ctx) {
   const { user, fetchedAt, demo, inlineCss, show } = ctx;
-  const navOn = name === 'pricingedit' ? 'pricing' : (ctx.navOn || name);
+  const navOn = ctx.navOn || name;
   const q = demo ? '' : cleanQuery(ctx.q);
   const searched = applySearch(name, ctx.data, q);
   const data = searched.data;
@@ -222,7 +248,7 @@ export function renderPage(name, ctx) {
   const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open };
   const nav = PAGES.map(([k, l]) => '<a class="nav' + (k === navOn ? ' on' : '') + '" href="' + href(k) + '"><span>' + esc(l) + '</span>' + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('');
   const notes = (name === 'newproduct' ? data.completeness.notes : []).map((n) => '<div class="note">' + esc(n) + '</div>').join('');
-  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), pricingedit: () => bodyPricingEdit(data, ctx), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
+  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
     (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css?v=' + CSS_VERSION + '">') + '</head><body><div class="shell">' +
     '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>' + (ctx.canWrite ? 'Dashboard' : 'Dashboard, read only') + '</span></div>' + (ctx.why ? '<div class="why">' + esc(ctx.why) + '</div>' : '') + nav +

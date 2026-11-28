@@ -122,3 +122,72 @@ export function resolveProduct(input, list) {
   const r = pick(input, list, 'sku', (p) => p.product + ' ' + p.sku, 'product');
   return r.ok ? { ok: true, sku: r.item.sku, product: r.item.product } : r;
 }
+
+// ---------- price rules and the 2-price system ----------
+export const RULE_FIELDS = [
+  { label: 'TIER 1: surcharge for repacked', unit: 'EUR per kg', help: 'Repacked 1 kg of TIER 1 = the TIER 1 full box price + this. TIER 1 has one price and no quantity breaks.' },
+  { label: 'TIER 2: multiplier', unit: 'factor', help: 'TIER 2 full box = the TIER 3 full box price x this, always rounded UP to 10 cents. 1.35 means 35 % higher than TIER 3. Raise it to raise every TIER 2 price.' },
+  { label: 'Repacked surcharge, from 1 kg', unit: 'EUR per kg', help: 'TIER 2 and TIER 3: repacked price from 1 kg = the full box price of the tier + this.' },
+  { label: 'Repacked surcharge, from 4 kg', unit: 'EUR per kg', help: 'Same for 4 kg and more. Keep it lower than the one before, so a bigger quantity is never dearer.' },
+  { label: 'Repacked surcharge, from 8 kg', unit: 'EUR per kg', help: 'Same for 8 kg and more.' },
+  { label: 'Repacked surcharge, from 12 kg', unit: 'EUR per kg', help: 'Same for 12 kg and more.' },
+  { label: 'Repacked surcharge, from 15 kg', unit: 'EUR per kg', help: 'Same for 15 kg and more. Empty = no 15 kg price.' },
+];
+const RULE_MONEY = /^\d{1,4}([.,]\d{1,2})?$/, RULE_MULT = /^\d{1,3}([.,]\d{1,4})?$/;
+const pnum = (v) => { const t = String(v == null ? '' : v).replace(/[^0-9,.\-]/g, '').replace(',', '.'); return t === '' ? null : parseFloat(t); };
+const normRule = (v, i) => { const n = pnum(v); return n === null ? '' : i === 1 ? String(n) : n.toFixed(2); };
+
+export function checkRules(f) {
+  const values = [], expected = [];
+  for (let i = 0; i < RULE_FIELDS.length; i++) { values.push((f['r' + i] || '').trim()); expected.push(f['x' + i] === undefined ? '' : f['x' + i]); }
+  if (!RULE_MONEY.test(values[0])) return { ok: false, error: 'TIER 1 surcharge: a number with at most 2 decimals, for example 6.00.' };
+  if (!RULE_MULT.test(values[1]) || !(pnum(values[1]) > 0)) return { ok: false, error: 'TIER 2 multiplier: a number above 0 with at most 4 decimals, for example 1.35.' };
+  let prev = null;
+  for (let i = 2; i < RULE_FIELDS.length; i++) {
+    if (values[i] === '') { if (i === 2) return { ok: false, error: 'The repacked surcharge from 1 kg cannot be empty.' }; continue; }
+    if (!RULE_MONEY.test(values[i])) return { ok: false, error: RULE_FIELDS[i].label + ': a number with at most 2 decimals.' };
+    const n = pnum(values[i]);
+    if (prev !== null && n > prev + 1e-6) return { ok: false, error: RULE_FIELDS[i].label + ' is higher than the one before it: a bigger quantity would cost more per kg.' };
+    prev = n;
+  }
+  const changes = [];
+  values.forEach((v, i) => { if (normRule(v, i) !== normRule(expected[i], i)) changes.push({ label: RULE_FIELDS[i].label, from: expected[i], to: v }); });
+  return { ok: true, values, expected, changes };
+}
+
+// The same arithmetic as the formulas in the sheet (used to show the result before anything is written).
+export function calcPrices(t1, t3, rules) {
+  const T1 = pnum(t1), T3 = pnum(t3), s1 = pnum(rules[0]), m = pnum(rules[1]), br = [2, 3, 4, 5, 6].map((i) => pnum(rules[i]));
+  const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100, up10 = (x) => Math.ceil(r2(x) * 10 - 1e-9) / 10, out = new Array(18).fill('');
+  const put = (i, x) => { out[i] = x.toFixed(2); };
+  if (T1 !== null) put(5, T1);
+  if (T1 !== null && s1 !== null) put(0, r2(T1 + s1));
+  if (T3 !== null) put(17, T3);
+  if (T3 !== null && m !== null) {
+    const box2 = up10(T3 * m); put(11, box2);
+    br.forEach((s, k) => { if (s !== null) put(6 + k, up10(box2 + s)); });
+  }
+  if (T3 !== null) br.forEach((s, k) => { if (s !== null) put(12 + k, r2(T3 + s)); });
+  return out;
+}
+
+const labelOf = (i) => TIER_NAMES[Math.floor(i / 6)] + ', ' + BREAK_LABELS[i % 6];
+// What the Edit pop-up of one product sends. auto = "use the automated formulas" is ticked.
+export function checkPriceEdit(f, ctx) {
+  if (!f.sku) return { ok: false, error: 'No SKU.' };
+  const e = []; for (let i = 0; i < PRICE_CELLS; i++) e.push(f['e' + i] === undefined ? '' : f['e' + i]);
+  if (f.auto === 'yes') {
+    if (!ctx.rulesExist) return { ok: false, error: 'The price rules do not exist yet. In the sheet run the menu "Tier prices: calculate all prices from the 2 full box prices" once.' };
+    if (!money(f.t1 || '') || !money(f.t3 || '')) return { ok: false, error: 'The full box price of TIER 1 and of TIER 3 must be a positive amount with at most 2 decimals.' };
+    const pred = calcPrices(f.t1, f.t3, ctx.rules), lines = [];
+    pred.forEach((p, i) => { if (norm(p) !== norm(e[i])) lines.push({ label: labelOf(i), from: norm(e[i]), to: p }); });
+    if (!lines.length && ctx.rowAuto) return { ok: false, error: 'No price was changed.' };
+    return { ok: true, mode: 'auto', sku: f.sku, t1: f.t1, t3: f.t3, expected: e, changes: lines, predicted: pred };
+  }
+  const g = { sku: f.sku };
+  for (let i = 0; i < PRICE_CELLS; i++) { g['e' + i] = e[i]; g['v' + i] = i === 5 ? (f.t1 || '') : i === 17 ? (f.t3 || '') : f['v' + i] !== undefined ? f['v' + i] : e[i]; }
+  const c = checkPrices(g);
+  if (!c.ok) return c;
+  if (!c.changes.length) return { ok: false, error: 'No price was changed.' };
+  return { ok: true, mode: 'manual', sku: f.sku, values: c.values, expected: c.expected, changes: c.changes };
+}

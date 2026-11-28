@@ -88,18 +88,25 @@ export function shipmentsReport(tabs) {
 
 // ---------- Pricing (tab Pricing all tiers: per tier 5 quantity breaks, then the full box price per kg; status after the 3 tiers) ----------
 const BREAKS = [1, 4, 8, 12, 15];
+const EXPECT_FX = [0, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];     // the cells that are formulas in a calculated row (the full box cells of TIER 1 and TIER 3 are typed)
 export function pricingReport(tabs) {
-  const t = tabs['Pricing all tiers'];
+  const t = tabs['Pricing all tiers'], fx = tabs['Pricing all tiers (formulas)'];
   const money = (v) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n.toFixed(2) : ''; };
-  const list = rows(t).filter((r) => txt(r, 0)).map((r) => {
-    const tiers = [0, 1, 2].map((ti) => { const f = 2 + ti * 6; return { breaks: BREAKS.map((b, i) => money(txt(r, f + i))), box: money(txt(r, f + 5)) }; });
+  const body = Array.isArray(t) ? t.slice(1) : [];
+  const list = body.map((r, i) => ({ r, f: Array.isArray(fx) ? fx[i + 1] || [] : null })).filter(({ r }) => txt(r, 0)).map(({ r, f }) => {
+    const tiers = [0, 1, 2].map((ti) => { const o = 2 + ti * 6; return { breaks: BREAKS.map((b, i) => money(txt(r, o + i))), box: money(txt(r, o + 5)) }; });
     const miss = tiers.some((x) => !x.breaks[0]);
     const st = statusState(txt(r, 20));
     const raw = []; for (let ti = 0; ti < 3; ti++) for (let i = 0; i < 6; i++) raw.push(money(txt(r, 2 + ti * 6 + i)));
-    return { sku: txt(r, 0), product: txt(r, 1), tiers, raw, st: miss && st.state === 'ok' ? state('warn', 'A price is empty') : st };
+    const isF = (k) => !!f && String(f[2 + k] == null ? '' : f[2 + k]).trim().charAt(0) === '=';
+    const anyFx = !!f && EXPECT_FX.some(isF), auto = anyFx && EXPECT_FX.every(isF);
+    const manualTiers = [0, 1, 2].map((ti) => anyFx && !auto && (EXPECT_FX.filter((k) => Math.floor(k / 6) === ti).some((k) => !isF(k)) || (ti === 0 && [1, 2, 3, 4].some((k) => raw[k] !== ''))));
+    return { sku: txt(r, 0), product: txt(r, 1), tiers, raw, auto, anyFx, manualTiers, waiting: /^changed/i.test(txt(r, 20)), st: miss && st.state === 'ok' ? state('warn', 'A price is empty') : st };
   });
-  return { list, breaks: BREAKS, notes: Array.isArray(t) ? [] : ['The tab "Pricing all tiers" was not found in the sheet.'],
-    totals: { items: list.length, ok: list.filter((x) => x.st.state === 'ok').length, problems: list.filter((x) => x.st.state !== 'ok').length } };
+  const rt = tabs['Price rules'];
+  const rules = Array.isArray(rt) ? { exists: true, values: [3, 4, 5, 6, 7, 8, 9].map((n) => txt(rt[n - 1] || [], 1)) } : { exists: false, values: [] };
+  return { list, breaks: BREAKS, rules, notes: Array.isArray(t) ? [] : ['The tab "Pricing all tiers" was not found in the sheet.'],
+    totals: { items: list.length, ok: list.filter((x) => x.st.state === 'ok').length, problems: list.filter((x) => x.st.state !== 'ok').length, waiting: list.filter((x) => x.waiting).length, auto: list.filter((x) => x.auto).length } };
 }
 
 // ---------- Special offers (tab Special deals) ----------

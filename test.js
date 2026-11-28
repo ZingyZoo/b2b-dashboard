@@ -63,7 +63,7 @@ test('customers, orders, stock, shipments, pricing, deals, activity', () => {
   assert.deepEqual(s.list.map((x) => x.sku + ':' + x.st.state), ['D:bad', 'B:warn', 'C:off', 'A:ok']);
   const sh = shipmentsReport(demoShipTabs); assert.equal(sh.totals.ready, 1); assert.equal(sh.totals.missing, 1); assert.equal(sh.totals.shipped, 1);
   assert.equal(shipmentsReport({}).warehouses.length, 0);
-  const p = pricingReport(demoTabs); assert.equal(p.list[0].tiers[0].breaks[0], '20.00'); assert.equal(p.list[0].tiers[0].box, '17.00');
+  const p = pricingReport(demoTabs); assert.equal(p.list[0].tiers[0].breaks[0], '23.00'); assert.equal(p.list[0].tiers[0].box, '17.00'); assert.equal(p.list[0].auto, true); assert.equal(p.list[2].auto, false); assert.deepEqual(p.list[3].manualTiers, [false, true, false]); assert.equal(p.rules.exists, true); assert.equal(p.rules.values[1], '1.35'); assert.equal(p.totals.waiting, 1);
   const dl = dealsReport(demoTabs); assert.equal(dl.list[1].kind, 'Free shipping'); assert.equal(dl.list[2].kind, 'Store discount 10 %'); assert.equal(dl.list[0].kind, 'Special price: full box');
   const a = activityReport(demoTabs); assert.equal(a.totals.errors, 1); assert.equal(a.list[0].msg, 'Special deals pushed: 2 lines');
 });

@@ -26,7 +26,7 @@ export async function accessToken(sa, fetchFn = fetch) {
 }
 
 // Returns { "<tab name>": [[row], ...] } for the tabs that exist; tabs that do not exist are simply absent.
-export async function readTabs(sa, sheetId, tabs, fetchFn = fetch) {
+export async function readTabs(sa, sheetId, tabs, fetchFn = fetch, formulaTabs = []) {
   const token = await accessToken(sa, fetchFn);
   const auth = { headers: { authorization: 'Bearer ' + token } };
   const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(sheetId);
@@ -40,5 +40,12 @@ export async function readTabs(sa, sheetId, tabs, fetchFn = fetch) {
   if (!r.ok) throw new Error('The tabs could not be read (HTTP ' + r.status + ').');
   const out = {};
   ((await r.json()).valueRanges || []).forEach((v, i) => { out[want[i]] = v.values || []; });
+  // some tabs are read a second time as formulas (which cells are calculated and which are typed): stored as "<tab> (formulas)"
+  const fx = formulaTabs.filter((t) => have.has(t));
+  if (fx.length) {
+    const q2 = fx.map((t) => 'ranges=' + encodeURIComponent("'" + t.replace(/'/g, "''") + "'!A1:AZ3000")).join('&');
+    const r2 = await fetchFn(base + '/values:batchGet?majorDimension=ROWS&valueRenderOption=FORMULA&' + q2, auth);
+    if (r2.ok) ((await r2.json()).valueRanges || []).forEach((v, i) => { out[fx[i] + ' (formulas)'] = v.values || []; });
+  }
   return out;
 }

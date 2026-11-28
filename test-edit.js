@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const { server, testHooks } = await import('./server.js');
 const { makeCookieValue } = await import('./auth.js');
-const { csrfFor, csrfOk, sameOrigin, checkStock, checkDeal, checkPrices, checkDealKey, parseForm } = await import('./actions.js');
+const { csrfFor, csrfOk, sameOrigin, checkStock, checkDeal, checkPrices, checkDealKey, parseForm, checkRules, checkPriceEdit, calcPrices } = await import('./actions.js');
 const { callSheet, webappUrlOk } = await import('./webapp.js');
 const { demoTabs } = await import('./demo-data.js');
 
@@ -85,8 +85,8 @@ test('edit controls only for people on the write list', async () => {
   const boss = await (await get('/stock')).text(), viewer = await (await get('/stock', 'viewer@example.test')).text();
   assert.match(boss, /action="\/stock\/save"/); assert.match(boss, /name="csrf"/);
   assert.doesNotMatch(viewer, /\/stock\/save/); assert.match(viewer, /read only/);
-  assert.equal((await get('/pricing/edit?sku=FD100')).status, 200);
-  assert.equal((await get('/pricing/edit?sku=FD100', 'viewer@example.test')).status, 404);
+  assert.match(await (await get('/pricing')).text(), /action="\/pricing\/save"/);
+  assert.doesNotMatch(await (await get('/pricing', 'viewer@example.test')).text(), /pricing\/save|rules\/save|pricing\/push/);
   assert.equal((await get('/stock/save')).status, 404);                 // never by a link
   assert.equal((await get('/health', null)).status, 200);
   assert.equal((await (await get('/health', null)).json()).editing, true);
@@ -140,41 +140,11 @@ test('special offers: add free shipping, add a price, refuse a customer who is n
   const rm2 = await post('/deals/remove', { email: 'a1@example.test', sku: 'FD100', perKg: '15.5', packKg: '', store: '', confirm: '1' }); assert.equal(rm2.status, 303); assert.equal(calls[2].body.kind, 'dash.deal.remove');
   const rmx = await post('/deals/remove', { email: 'a1@example.test', sku: 'FD100', perKg: '99', packKg: '', store: '', confirm: '1' }); assert.equal(rmx.status, 303); assert.equal(calls.length, 3);   // a line that is not there
 });
-test('pricing: the edit page, the list of changes, the call', async () => {
-  calls = []; reply = { ok: true, message: 'The prices of FD100 were pushed to Shopify. OK' };
-  const page = await (await get('/pricing/edit?sku=FD100')).text();
-  assert.match(page, /name="v0"/); assert.match(page, /name="e17"/); assert.match(page, /action="\/pricing\/save"/);
-  const fields = {}; for (const m of page.matchAll(/<input[^>]*name="([ve]\d+)"[^>]*value="([^"]*)"/g)) fields[m[1]] = m[2];
-  assert.equal(Object.keys(fields).length, 36);
-  fields.sku = 'FD100';
-  const same = await post('/pricing/save', fields); assert.equal(same.status, 303); assert.match(same.headers.get('location'), /pricing\/edit/);   // nothing changed
-  fields.v1 = '19.50';
-  const c1 = await post('/pricing/save', fields); assert.equal(c1.status, 200); const ch = await c1.text(); assert.match(ch, /TIER 1, from 4 kg/); assert.equal(calls.length, 0);
-  const c2 = await post('/pricing/save', { ...fields, confirm: '1' }); assert.equal(c2.status, 303); assert.equal(c2.headers.get('location'), '/pricing');
-  assert.equal(calls.length, 1); assert.equal(calls[0].body.kind, 'dash.price.set'); assert.equal(calls[0].body.values[1], '19.50'); assert.equal(calls[0].body.expected.length, 18);
-  const wrong = await post('/pricing/save', { ...fields, v2: '25', confirm: '1' }); assert.equal(wrong.status, 303); assert.equal(calls.length, 1);   // higher than the break before
-});
 test('the page after a change reads the sheet again', async () => {
   let reads = 0; testHooks.setSheetReader = async () => { reads += 1; return demoTabs; };
   await get('/stock?refresh=1'); const before = reads;
   reply = { ok: true, message: 'ok' }; await post('/stock/save', { sku: 'FD100', qty: '91', expected: '84', confirm: '1' });
   await get('/stock'); assert.equal(reads, before + 1);
-});
-test('pricing page: one row per product, a pop-up per tier, same save route', async () => {
-  calls = []; reply = { ok: true, message: 'pushed' };
-  testHooks.setSheetReader = async () => demoTabs;
-  const page = await (await get('/pricing?refresh=1')).text();
-  assert.match(page, /class="tierbtn" href="#m0-0"/); assert.match(page, /id="m0-2"/); assert.doesNotMatch(page, /from 15 kg<\/th>/);
-  const viewer = await (await get('/pricing', 'viewer@example.test')).text();
-  assert.doesNotMatch(viewer, /class="modal"/); assert.doesNotMatch(viewer, /href="#m0-0"/);
-  // the form of the first product (all 3 pop-ups sit in one form): change one Tier 2 price, the other tiers stay as they are
-  const form = /<form method="post" action="\/pricing\/save">([\s\S]*?)<\/form>/.exec(page)[1];
-  const f = {}; for (const m of form.matchAll(/<input[^>]*name="([ve]\d+|sku)"[^>]*value="([^"]*)"/g)) f[m[1]] = m[2];
-  for (const m of form.matchAll(/<input[^>]*value="([^"]*)"[^>]*name="([ve]\d+|sku)"/g)) f[m[2]] = m[1];
-  assert.equal(Object.keys(f).filter((k) => /^v/.test(k)).length, 18); assert.equal(Object.keys(f).filter((k) => /^e/.test(k)).length, 18);
-  const sku = f.sku; f.v7 = '20.40';
-  const c = await post('/pricing/save', f); assert.equal(c.status, 200); const h = await c.text(); assert.match(h, /TIER 2, from 4 kg/); assert.doesNotMatch(h, /TIER 1/);
-  await post('/pricing/save', { ...f, confirm: '1' }); assert.equal(calls.length, 1); assert.equal(calls[0].body.sku, sku); assert.equal(calls[0].body.values[7], '20.40');
 });
 test('Workspace web app addresses are accepted, and a read-only person is told why', async () => {
   assert.equal(webappUrlOk('https://script.google.com/a/macros/foodfortaste.sk/s/AKfycbx-1_2/exec'), true);
@@ -203,4 +173,92 @@ test('special offer: the customer and the product are found by typing', async ()
   const r = await post('/deals/add', { email: 'campione', shipping: 'yes' }); assert.equal(r.status, 200); const h = await r.text(); assert.match(h, /Campione Dolci/); assert.match(h, /name="email" value="a1@example.test"/);
   const amb = await post('/deals/add', { email: 'example.test', shipping: 'yes' }); assert.equal(amb.status, 303); assert.match(await flashOf(amb), /2 customers match/);
   assert.equal(calls.length, 0);
+});
+
+// ---------- the 2-price system: rules, the Edit pop-up, push ----------
+const form18 = (html, i) => { const m = new RegExp('<div class="modal" id="m' + i + '"[\\s\\S]*?</form>').exec(html)[0]; const f = {};
+  for (const x of m.matchAll(/<input([^>]*)>/g)) { const a = x[1]; const n = /name="([^"]+)"/.exec(a), v = /value="([^"]*)"/.exec(a); if (n && /type="checkbox"/.test(a)) { if (/ checked/.test(a)) f[n[1]] = v[1]; } else if (n) f[n[1]] = v ? v[1] : ''; } return f; };
+test('calcPrices does the same arithmetic as the sheet formulas', () => {
+  const rules = ['6.00', '1.35', '5.80', '4.70', '3.20', '2.40', ''];
+  assert.deepEqual(calcPrices('65.80', '35.80', rules), ['71.80', '', '', '', '', '65.80', '54.20', '53.10', '51.60', '50.80', '', '48.40', '41.60', '40.50', '39.00', '38.20', '', '35.80']);
+  assert.equal(calcPrices('50', '30', rules)[11], '40.50');                        // an exact value stays
+  assert.equal(calcPrices('50', '35.81', rules)[11], '48.40');                     // 48.3435 -> up to 10 cents
+  assert.equal(calcPrices('50', '40', rules)[11], '54.00');                        // 54.0000000001 is not pushed to 54.10
+  for (let x = 10; x <= 90; x += 0.05) { const t3 = (Math.round(x * 100) / 100).toFixed(2); const c = calcPrices('50', t3, rules); [6, 7, 8, 9, 11].forEach((k) => assert.ok(Math.abs(c[k] * 10 - Math.round(c[k] * 10)) < 1e-6, c[k] + ' for ' + t3)); }
+  assert.equal(calcPrices('50', '30', ['6', '1.35', '5.8', '4.7', '3.2', '2.4', '1.5'])[16], '31.50');
+  assert.deepEqual(calcPrices('', '', rules), new Array(18).fill(''));
+});
+test('checks: price rules', () => {
+  const base = { r0: '6.00', r1: '1.35', r2: '5.80', r3: '4.70', r4: '3.20', r5: '2.40', r6: '', x0: '6.00', x1: '1.35', x2: '5.80', x3: '4.70', x4: '3.20', x5: '2.40', x6: '' };
+  const ok = (o) => checkRules({ ...base, ...o });
+  assert.equal(ok({}).changes.length, 0); assert.equal(ok({ r1: '1,4' }).changes.length, 1); assert.equal(ok({ r1: '1.4025' }).ok, true); assert.equal(ok({ r1: '1.35000' }).ok, false);
+  assert.equal(ok({ r1: '1.350' }).changes.length, 0);                              // same number, other spelling
+  for (const bad of [{ r0: '' }, { r0: 'x' }, { r1: '0' }, { r1: '' }, { r2: '' }, { r2: '5.855' }, { r3: '9' }, { r4: '4.8' }, { r6: '3' }, { r6: 'abc' }]) assert.equal(ok(bad).ok, false, JSON.stringify(bad));
+  assert.equal(ok({ r6: '1.5' }).ok, true); assert.equal(ok({ r5: '' }).ok, true);
+});
+test('checks: the Edit pop-up of one product', () => {
+  const rules = ['6.00', '1.35', '5.80', '4.70', '3.20', '2.40', ''], e = calcPrices('65.80', '35.80', rules);
+  const base = { sku: 'S', auto: 'yes', t1: '65.80', t3: '35.80' }; e.forEach((v, i) => { base['e' + i] = v; });
+  const ctx = { rulesExist: true, rules, rowAuto: true };
+  assert.equal(checkPriceEdit(base, ctx).ok, false);                                // nothing changed
+  const r = checkPriceEdit({ ...base, t3: '40' }, ctx); assert.equal(r.ok, true); assert.equal(r.mode, 'auto'); assert.ok(r.changes.some((x) => x.label === 'TIER 2, full box, per kg' && x.to === '54.00'));
+  assert.equal(checkPriceEdit({ ...base, t3: '40' }, { ...ctx, rulesExist: false }).ok, false);
+  for (const t of ['', '0', 'abc', '12.345']) assert.equal(checkPriceEdit({ ...base, t1: t }, ctx).ok, false, t);
+  assert.equal(checkPriceEdit(base, { ...ctx, rowAuto: false }).ok, true);          // ticking the box on a typed row converts it, even with the same numbers
+  const m = { sku: 'S', t1: '65.80', t3: '35.80', v13: '41.00' }; e.forEach((v, i) => { m['e' + i] = v; });
+  const mm = checkPriceEdit(m, ctx); assert.equal(mm.ok, true); assert.equal(mm.mode, 'manual'); assert.equal(mm.values[13], '41.00'); assert.equal(mm.values[7], e[7]); assert.equal(mm.changes.length, 1);
+  assert.equal(checkPriceEdit({ ...m, v13: '50' }, ctx).ok, false);                  // dearer than the 1 kg price of the tier
+  assert.equal(checkPriceEdit({ sku: 'S', t1: '65.80', t3: '35.80', ...Object.fromEntries(e.map((v, i) => ['e' + i, v])) }, ctx).ok, false);   // untouched
+});
+test('Pricing page: rules at the top, a Edit button and a pop-up per product, tick-box state', async () => {
+  testHooks.setSheetReader = async () => demoTabs; await get('/pricing?refresh=1');
+  const page = await (await get('/pricing')).text();
+  assert.match(page, /<form method="post" action="\/rules\/save">/); assert.match(page, /name="r1" value="1.35"/); assert.match(page, /rounded UP to 10 cents/);
+  assert.match(page, /href="#m0"/); assert.match(page, /id="m3"/); assert.match(page, /Push the changed prices to Shopify/); assert.match(page, /class="tag">typed/);
+  assert.match(form18(page, 0).auto || '', /yes/); assert.equal(form18(page, 2).auto, undefined); assert.equal(form18(page, 0).t1, '17.00'); assert.equal(form18(page, 0).t3, '18.60');
+  assert.match(page, /<input type="checkbox" class="autochk" id="a0"[^>]* checked>/); assert.doesNotMatch(page, /id="a2"[^>]* checked>/);
+  const viewer = await (await get('/pricing', 'viewer@example.test')).text();
+  assert.doesNotMatch(viewer, /class="modal"|rules\/save|pricing\/push/); assert.match(viewer, /name="r1"|class="rv">1.35/);
+});
+test('Edit pop-up, formulas ticked: summary shows the calculated prices, then one call', async () => {
+  calls = []; reply = { ok: true, message: 'pushed' };
+  testHooks.setSheetReader = async () => demoTabs; await get('/pricing?refresh=1');
+  const page = await (await get('/pricing')).text(), f = form18(page, 0); assert.equal(f.sku, 'FD100'); f.t3 = '20';
+  const s1 = await post('/pricing/save', f); assert.equal(s1.status, 200); const h = await s1.text();
+  assert.match(h, /Set the full box prices of S \(FD100\)/); assert.match(h, /TIER 2, full box, per kg: 25.20 to 27.00/); assert.match(h, /TIER 3, from 1 kg: 24.40 to 25.80/); assert.equal(calls.length, 0);
+  const s2 = await post('/pricing/save', { ...f, confirm: '1' }); assert.equal(s2.status, 303); assert.equal(calls.length, 1);
+  const b = calls[0].body; assert.equal(b.kind, 'dash.price.set'); assert.equal(b.mode, 'auto'); assert.equal(b.t1, '17.00'); assert.equal(b.t3, '20'); assert.equal(b.expected.length, 18); assert.equal(b.sku, 'FD100'); assert.equal(b.values, undefined);
+  const same = await post('/pricing/save', form18(page, 0)); assert.equal(same.status, 303); assert.equal(calls.length, 1);          // nothing changed
+});
+test('Edit pop-up, formulas unticked: only the typed price is sent as a typed price', async () => {
+  calls = []; const page = await (await get('/pricing')).text(), f = form18(page, 0); delete f.auto; f.v13 = '23.50';
+  const s1 = await post('/pricing/save', f); assert.equal(s1.status, 200); const h = await s1.text(); assert.match(h, /Replace 1 price\(s\)/); assert.match(h, /TIER 3, from 4 kg: 23.30 to 23.50/);
+  await post('/pricing/save', { ...f, confirm: '1' }); const b = calls[0].body; assert.equal(b.mode, 'manual'); assert.equal(b.values[13], '23.50'); assert.equal(b.values[12], b.expected[12]); assert.equal(b.t1, undefined);
+  const bad = await post('/pricing/save', { ...f, v13: '99' }); assert.equal(bad.status, 303); assert.equal(calls.length, 1);
+});
+test('Typed row: ticking the box converts it; an unknown SKU is refused', async () => {
+  calls = []; const page = await (await get('/pricing')).text(), f = form18(page, 2); assert.equal(f.auto, undefined); f.auto = 'yes'; f.t1 = '20'; f.t3 = '19';
+  const s1 = await post('/pricing/save', f); assert.equal(s1.status, 200); assert.match(await s1.text(), /switched to the automated formulas/);
+  await post('/pricing/save', { ...f, confirm: '1' }); assert.equal(calls[0].body.mode, 'auto');
+  const nope = await post('/pricing/save', { ...f, sku: 'NOPE', confirm: '1' }); assert.equal(nope.status, 303); assert.equal(calls.length, 1);
+});
+test('Price rules: summary names the effect, then the call; nothing is sent to Shopify by it', async () => {
+  calls = []; reply = { ok: true, message: 'saved' };
+  const fields = { r0: '6.00', r1: '1.40', r2: '5.80', r3: '4.70', r4: '3.20', r5: '2.40', r6: '', x0: '6.00', x1: '1.35', x2: '5.80', x3: '4.70', x4: '3.20', x5: '2.40', x6: '' };
+  const s1 = await post('/rules/save', fields); assert.equal(s1.status, 200); const h = await s1.text(); assert.match(h, /TIER 2: multiplier: 1.35 to 1.40/); assert.match(h, /calculated prices of 2 product\(s\)/); assert.match(h, /Nothing is sent to Shopify yet/); assert.equal(calls.length, 0);
+  await post('/rules/save', { ...fields, confirm: '1' }); assert.equal(calls.length, 1); assert.deepEqual(calls[0].body.values, ['6.00', '1.40', '5.80', '4.70', '3.20', '2.40', '']); assert.deepEqual(calls[0].body.expected, ['6.00', '1.35', '5.80', '4.70', '3.20', '2.40', '']); assert.equal(calls[0].body.kind, 'dash.rules.set');
+  assert.equal((await post('/rules/save', { ...fields, r1: '1.35', confirm: '1' })).status, 303); assert.equal(calls.length, 1);      // no change
+  assert.equal((await post('/rules/save', { ...fields, r3: '9', confirm: '1' })).status, 303); assert.equal(calls.length, 1);          // dearer than the break before
+});
+test('Push: only when a product says Changed, with a list; one call', async () => {
+  calls = []; reply = { ok: true, message: '1 product(s) pushed.' };
+  const s1 = await post('/pricing/push', {}); assert.equal(s1.status, 200); const h = await s1.text(); assert.match(h, /Push the new prices of 1 product\(s\) to Shopify/); assert.match(h, /M \(FD200\)/); assert.equal(calls.length, 0);
+  await post('/pricing/push', { confirm: '1' }); assert.equal(calls.length, 1); assert.equal(calls[0].body.kind, 'dash.price.pushall');
+  testHooks.setSheetReader = async () => { const t = JSON.parse(JSON.stringify(demoTabs)); t['Pricing all tiers'][2][22] = 'OK'; t['Pricing all tiers'][2][20] = 'OK: x'; return t; };
+  await get('/pricing?refresh=1'); const none = await post('/pricing/push', {}); assert.equal(none.status, 303); assert.equal((await post('/pricing/push', { confirm: '1' }, { email: 'viewer@example.test' })).status, 403);
+  testHooks.setSheetReader = async () => demoTabs;
+});
+test('a slow sheet is reported, not hidden', async () => {
+  const { callSheet } = await import('./webapp.js');
+  await assert.rejects(() => callSheet({ webappUrl: process.env.SHEET_WEBAPP_URL, dashToken: 't' }, 'k', {}, 'a', async () => { const e = new Error('x'); e.name = 'TimeoutError'; throw e; }), /may still be working/);
 });

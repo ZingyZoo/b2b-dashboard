@@ -36,3 +36,20 @@ export const demoShipTabs = {
     ['#1035', '', '', '', 'Exemple Bakery SARL', 'x', 'y', '+33', 'x@example.test', 'street', '75001', 'Paris', 'FR', '1 x Blueberries 1 kg', '1', '', '', '', '', '', '', '', '', '', 'MISSING: lots, weight, courier', '', '', '', '', ''],
     ['#1031', '2026-120', '✓', '', 'Example Foods GmbH', 'x', 'y', '+49', 'x@example.test', 'street', '10115', 'Berlin', 'DE', '3 x Strawberry slices 1 kg', '3', '3.8', '30', '20', '20', '1', 'UPS', '', '', '', 'READY', 'APPROVED', 'EXPORTED', '1Z999', '', '']],
 };
+
+// Price rules and calculated prices (FD100 and FD500 are calculated, FD200 has new prices waiting to be pushed, FD500 has one typed price, FD300 is still typed by hand)
+import { calcPrices } from './actions.js';
+const RULES = ['6.00', '1.35', '5.80', '4.70', '3.20', '2.40', ''];
+demoTabs['Price rules'] = [['Price rules'], ['Change a yellow value...'], ...RULES.map((v, i) => ['rule ' + i, v, 'explanation'])];
+const FX_IDX = [0, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+const calcRow = (sku, name, t1, t3, status, typed) => {
+  const v = calcPrices(t1, t3, RULES); const vals = v.slice(); if (typed) Object.entries(typed).forEach(([k, x]) => { vals[k] = x; });
+  const f = ['', ''].concat(v.map((x, k) => (FX_IDX.includes(k) && !(typed && k in typed) ? '=IF(AND(ISNUMBER($H2),ISNUMBER($T2)),ROUND($H2+0,2),"")' : x)));
+  return { vals: [sku, name].concat(vals, [status]), fx: [sku, name].concat(f.slice(2), [status]) };
+};
+const rowsFx = [['h']];
+const typedRows = demoTabs['Pricing all tiers'];
+const calc = { FD100: calcRow('FD100', 'S', '17', '18.6', 'OK: TIER 1 ok; TIER 2 ok; TIER 3 ok (2026-11-27 12:00)'), FD200: calcRow('FD200', 'M', '21', '22.6', 'Changed, not pushed yet'),
+  FD500: calcRow('FD500', 'B', '26', '27.6', 'OK: TIER 1 ok; TIER 2 ok; TIER 3 ok (2026-11-27 12:00)', { 7: '45.00' }) };
+demoTabs['Pricing all tiers'] = typedRows.map((r, i) => (i && calc[r[0]] ? calc[r[0]].vals : r));
+demoTabs['Pricing all tiers (formulas)'] = typedRows.map((r, i) => (i && calc[r[0]] ? calc[r[0]].fx : r.map((x) => (x === '' ? '' : x))));

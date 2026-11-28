@@ -7,7 +7,7 @@ import { buildReport } from './completeness.js';
 import { renderPage, loginPage, CSS, PAGES } from './page.js';
 import { customersReport, ordersReport, stockReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
 import { makeCookieValue, readCookieValue, parseCookies, cookie, allowedList, isAllowed, loginUrl, emailFromCode } from './auth.js';
-import { parseForm, csrfFor, csrfOk, sameOrigin, checkStock, checkDeal, dealSentence, checkDealKey, checkPrices, resolveCustomer, resolveProduct } from './actions.js';
+import { parseForm, csrfFor, csrfOk, sameOrigin, checkStock, checkDeal, dealSentence, checkDealKey, checkPrices, resolveCustomer, resolveProduct, checkRules, checkPriceEdit, RULE_FIELDS } from './actions.js';
 import { callSheet, webappUrlOk } from './webapp.js';
 
 const env = process.env;
@@ -23,7 +23,7 @@ const missing = Object.entries({ GOOGLE_CLIENT_ID: cfg.clientId, GOOGLE_CLIENT_S
   ALLOWED_EMAILS: cfg.allowed.length ? 'x' : '', GOOGLE_SERVICE_ACCOUNT_JSON: sa && sa.client_email && sa.private_key ? 'x' : '' }).filter(([, v]) => !v).map(([k]) => k);
 if (!cfg.secret || cfg.secret.length < 32) missing.push('SESSION_SECRET (at least 32 characters)');
 
-const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Log'];
+const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Log'];
 let cache = { at: 0, data: null, when: '' };
 export function buildAll(tabs, shipTabs) {
   return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
@@ -32,7 +32,7 @@ export const testHooks = { setSheetReader: null, setFetch: null };
 async function getData(force) {
   const now = Date.now();
   if (cache.data && (!force || now - cache.at < 15000) && now - cache.at < 120000) return cache;   // at most one read per 15 s; fresh for 2 min
-  const reader = testHooks.setSheetReader || ((id, tabs) => readTabs(sa, id, tabs));
+  const reader = testHooks.setSheetReader || ((id, tabs) => readTabs(sa, id, tabs, fetch, id === cfg.sheetId ? ['Pricing all tiers'] : []));
   const tabs = await reader(cfg.sheetId, TABS);
   let ship = {};
   if (cfg.shipSheetId) { try { ship = await reader(cfg.shipSheetId, ['New shipments']); } catch (e) { console.log('shipments sheet not readable'); } }
@@ -84,13 +84,32 @@ const ACTIONS = {
     return { ok: true, sentence: 'Remove this offer: ' + line.email + ', ' + line.kind + (line.sku ? ', ' + line.sku : '') + '?', lines: ['It also stops working in Shopify.'],
       fields: { email: c.deal.email, sku: c.deal.sku, perKg: c.deal.perKg, packKg: c.deal.packKg, store: c.deal.store }, payload: { ...c.deal } };
   } },
-  '/pricing/save': { back: (f) => '/pricing/edit?sku=' + encodeURIComponent(f.sku || ''), cancel: '/pricing', kind: 'dash.price.set', prepare(f, d) {
-    const c = checkPrices(f); if (!c.ok) return c;
-    const it = d.pricing.list.find((x) => x.sku === c.sku); if (!it) return { ok: false, error: 'This SKU is not in the pricing tab.' };
-    if (!c.changes.length) return { ok: false, error: 'No price was changed.' };
-    const fields = { sku: c.sku }; c.values.forEach((v, i) => { fields['v' + i] = v; fields['e' + i] = c.expected[i]; });
-    return { ok: true, sentence: 'Change ' + c.changes.length + ' price(s) of ' + it.product + ' (' + c.sku + ')?',
-      lines: c.changes.map((x) => x.tier + ', ' + x.label + ': ' + (x.from || 'empty') + ' to ' + (x.to || 'empty')), fields, payload: { sku: c.sku, values: c.values, expected: c.expected } };
+  '/pricing/save': { back: '/pricing', kind: 'dash.price.set', prepare(f, d) {
+    const it = d.pricing.list.find((x) => x.sku === f.sku); if (!it) return { ok: false, error: 'This SKU is not in the pricing tab.' };
+    const c = checkPriceEdit(f, { rulesExist: d.pricing.rules.exists, rules: d.pricing.rules.values, rowAuto: it.auto }); if (!c.ok) return c;
+    const fields = {}; Object.entries(f).forEach(([k, v]) => { if (k === 'sku' || k === 'auto' || k === 't1' || k === 't3' || /^[ve]\d+$/.test(k)) fields[k] = v; });
+    const lines = c.changes.map((x) => (x.tier ? x.tier + ', ' : '') + x.label + ': ' + (x.from || 'empty') + ' to ' + (x.to || 'empty'));
+    if (c.mode === 'auto') {
+      if (!it.auto) lines.unshift(it.anyFx ? 'Every price of this product goes back to its formula (typed prices are replaced).' : 'This product is switched to the automated formulas.');
+      return { ok: true, sentence: 'Set the full box prices of ' + it.product + ' (' + c.sku + ') to TIER 1 ' + c.t1 + ' and TIER 3 ' + c.t3 + ' and calculate all other prices with the formulas?', lines, fields,
+        payload: { sku: c.sku, mode: 'auto', t1: c.t1, t3: c.t3, expected: c.expected } };
+    }
+    return { ok: true, sentence: 'Replace ' + c.changes.length + ' price(s) of ' + it.product + ' (' + c.sku + ') with your own numbers? The other prices keep their formula.', lines, fields,
+      payload: { sku: c.sku, mode: 'manual', values: c.values, expected: c.expected } };
+  } },
+  '/rules/save': { back: '/pricing', kind: 'dash.rules.set', prepare(f, d) {
+    if (!d.pricing.rules.exists) return { ok: false, error: 'The price rules do not exist yet. In the sheet run the menu "Tier prices: calculate all prices from the 2 full box prices" once.' };
+    const c = checkRules(f); if (!c.ok) return c;
+    if (!c.changes.length) return { ok: false, error: 'No rule was changed.' };
+    const fields = {}; for (let i = 0; i < RULE_FIELDS.length; i++) { fields['r' + i] = f['r' + i] || ''; fields['x' + i] = f['x' + i] || ''; }
+    return { ok: true, sentence: 'Change the price rules?', lines: c.changes.map((x) => x.label + ': ' + (x.from || 'empty') + ' to ' + (x.to || 'empty'))
+      .concat(['This changes the calculated prices of ' + d.pricing.totals.auto + ' product(s). Nothing is sent to Shopify yet: you check the new prices in the table and push them with one button.']), fields,
+      payload: { values: c.values, expected: c.expected } };
+  } },
+  '/pricing/push': { back: '/pricing', kind: 'dash.price.pushall', prepare(f, d) {
+    const w = d.pricing.list.filter((x) => x.waiting);
+    if (!w.length) return { ok: false, error: 'No product says "Changed": nothing to push.' };
+    return { ok: true, sentence: 'Push the new prices of ' + w.length + ' product(s) to Shopify?', lines: w.slice(0, 12).map((x) => x.product + ' (' + x.sku + ')').concat(w.length > 12 ? ['... and ' + (w.length - 12) + ' more'] : []).concat(['This can take a minute or two.']), fields: {}, payload: {} };
   } },
 };
 let busy = false;
@@ -139,7 +158,7 @@ export const server = http.createServer(async (req, res) => {
       const prep = act.prepare(f, c.data);
       if (!prep.ok) return redirect(res, back, { 'set-cookie': flashCookie('bad', prep.error) });
       if (f.confirm !== '1') {
-        return send(res, 200, renderPage('confirm', { data: c.data, user: sess.e, fetchedAt: c.when, canWrite: true, csrf, navOn: back.split('?')[0].slice(1), confirm: { sentence: prep.sentence, lines: prep.lines, fields: prep.fields, action: p, cancel: act.cancel || back.split('?')[0] } }));
+        return send(res, 200, renderPage('confirm', { data: c.data, user: sess.e, fetchedAt: c.when, canWrite: true, csrf, navOn: 'pricing' === back.slice(1) ? 'pricing' : back.slice(1), confirm: { sentence: prep.sentence, lines: prep.lines, fields: prep.fields, action: p, cancel: act.cancel || back } }));
       }
       if (busy) return redirect(res, back, { 'set-cookie': flashCookie('bad', 'Another change is being saved. Wait a moment and try again.') });
       busy = true;
@@ -154,13 +173,12 @@ export const server = http.createServer(async (req, res) => {
     }
 
     // ---------- pages (GET) ----------
-    let page = p === '/' ? 'overview' : p.slice(1);
-    if (p === '/pricing/edit') page = 'pricingedit';
-    if (page === 'pricingedit' ? !writer : !PAGES.some(([k]) => k === page)) return send(res, 404, 'Not found', 'text/plain');
+    const page = p === '/' ? 'overview' : p.slice(1);
+    if (!PAGES.some(([k]) => k === page)) return send(res, 404, 'Not found', 'text/plain');
     const fl = readCookieValue(cfg.secret, ck.fl);
     const c = await getData(url.searchParams.get('refresh') === '1');
     return send(res, 200, renderPage(page, { data: c.data, show: url.searchParams.get('show'), q: url.searchParams.get('q'), user: sess.e, fetchedAt: c.when, canWrite: writer, csrf,
-      sku: url.searchParams.get('sku') || '', why: writer ? '' : writeWhy(sess.e, !!sess.c), flash: fl ? { k: fl.k, m: fl.m } : null }), undefined, fl ? { 'set-cookie': cookie('fl', '', 0) } : {});
+      why: writer ? '' : writeWhy(sess.e, !!sess.c), flash: fl ? { k: fl.k, m: fl.m } : null }), undefined, fl ? { 'set-cookie': cookie('fl', '', 0) } : {});
   } catch (e) {
     console.log('error:', String(e.message || e).slice(0, 200));
     return send(res, 500, loginPage('Something went wrong: ' + String(e.message || e).slice(0, 200)));
