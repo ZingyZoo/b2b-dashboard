@@ -1,5 +1,6 @@
 // Talks to the Apps Script Web app of the sheet. That is the only way the dashboard changes anything, and only with the dashboard token.
-const OK_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+// Normal accounts: .../macros/s/ID/exec. Google Workspace accounts: .../a/macros/yourdomain.com/s/ID/exec
+const OK_URL = /^https:\/\/script\.google\.com\/(?:macros\/s|a\/macros\/[A-Za-z0-9.-]+\/s)\/[A-Za-z0-9_-]+\/exec$/;
 
 export const webappUrlOk = (u) => OK_URL.test(String(u || ''));
 

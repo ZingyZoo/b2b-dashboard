@@ -176,3 +176,12 @@ test('pricing page: one row per product, a pop-up per tier, same save route', as
   const c = await post('/pricing/save', f); assert.equal(c.status, 200); const h = await c.text(); assert.match(h, /TIER 2, from 4 kg/); assert.doesNotMatch(h, /TIER 1/);
   await post('/pricing/save', { ...f, confirm: '1' }); assert.equal(calls.length, 1); assert.equal(calls[0].body.sku, sku); assert.equal(calls[0].body.values[7], '20.40');
 });
+test('Workspace web app addresses are accepted, and a read-only person is told why', async () => {
+  assert.equal(webappUrlOk('https://script.google.com/a/macros/foodfortaste.sk/s/AKfycbx-1_2/exec'), true);
+  assert.equal(webappUrlOk('https://script.google.com/a/macros/evil.test/x/s/AKfycbx/exec'), false);
+  assert.equal(webappUrlOk('https://script.google.com/a/macros/foodfortaste.sk/s/AKfycbx/dev'), false);
+  const viewer = await (await get('/stock', 'viewer@example.test')).text();
+  assert.match(viewer, /class="why">Editing is off: your e-mail address is not in WRITE_EMAILS/);
+  const h = await (await get('/health', null)).json(); assert.deepEqual(h.editingSettings, { SHEET_WEBAPP_URL: true, SHEET_DASHBOARD_TOKEN: true, WRITE_EMAILS: 1 });
+  assert.doesNotMatch(await (await get('/stock')).text(), /class="why"/);
+});

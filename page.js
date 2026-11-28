@@ -48,7 +48,7 @@ h2{margin:0;font-size:17px}.sec{margin-bottom:20px;overflow:hidden}.sech{display
 .form .wide{grid-column:1/-1}.chk{flex-direction:row!important;align-items:center;gap:10px!important;min-height:44px}.chk input{width:20px;height:20px}
 .pgrid th,.pgrid td{padding:8px 10px}.pgrid .fld{min-width:84px;width:110px}
 .confirm{padding:20px}.confirm p{font-size:16px;margin:0 0 12px}.confirm ul{margin:0 0 18px;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}.confirm .row{display:flex;gap:10px;flex-wrap:wrap}
-.ro{font-size:12px;color:#5A5852}
+.ro{font-size:12px;color:#5A5852}.why{margin:0 12px 12px;padding:8px 10px;border-radius:8px;background:#FBEFD5;color:#764600;font-size:12px;line-height:1.4}
 .tierbtn{display:block;min-width:150px;padding:8px 12px;border:1px solid #D9D6CE;border-radius:10px;background:#fff;text-decoration:none;font-size:13px;line-height:1.5;color:#1B1B1A}
 a.tierbtn:hover,a.tierbtn:focus{border-color:#1B1B1A;background:#FAF9F6}.tierbtn span{display:block;color:#5A5852}.tierbtn b{font-weight:600}.tierbtn.static{background:transparent;border-color:transparent;padding-left:0}
 .modal{display:none;position:fixed;inset:0;z-index:50;align-items:center;justify-content:center;background:rgba(27,27,26,.45);padding:16px}.modal:target{display:flex}
@@ -225,7 +225,7 @@ export function renderPage(name, ctx) {
   const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), pricingedit: () => bodyPricingEdit(data, ctx), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
     (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css?v=' + CSS_VERSION + '">') + '</head><body><div class="shell">' +
-    '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>' + (ctx.canWrite ? 'Dashboard' : 'Dashboard, read only') + '</span></div>' + nav +
+    '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>' + (ctx.canWrite ? 'Dashboard' : 'Dashboard, read only') + '</span></div>' + (ctx.why ? '<div class="why">' + esc(ctx.why) + '</div>' : '') + nav +
     (demo ? '<div class="who">Example data only.</div>' : '<div class="who">' + (user ? esc(user) + '<br>' : '') + '<a href="/logout">Sign out</a></div>') + '</aside>' +
     '<main class="main"><header><div><h1>' + esc(t[0]) + '</h1><div class="sub">' + esc(t[1]) + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +
     '<div class="bar">' + (demo || !isSearchable(name) ? '' : '<form class="search" method="get" action="' + href(name) + '" role="search"><input type="search" name="q" value="' + esc(q) + '" placeholder="Search SKU, product, customer, order..." aria-label="Search this page" maxlength="100" autocomplete="off"><button class="btn red" type="submit">Search</button></form>') +

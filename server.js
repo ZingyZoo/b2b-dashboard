@@ -15,6 +15,7 @@ const cfg = { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SE
   secret: env.SESSION_SECRET, sheetId: env.SHEET_ID, shipSheetId: env.SHIPMENTS_SHEET_ID || '', allowed: allowedList(env.ALLOWED_EMAILS),
   webappUrl: env.SHEET_WEBAPP_URL || '', dashToken: env.SHEET_DASHBOARD_TOKEN || '', writers: allowedList(env.WRITE_EMAILS) };
 const writeReady = () => webappUrlOk(cfg.webappUrl) && cfg.dashToken.length >= 32;
+const writeWhy = (email, hasKey) => !webappUrlOk(cfg.webappUrl) ? 'Editing is off: SHEET_WEBAPP_URL is missing or is not a Google web app address (it must end with /exec).' : cfg.dashToken.length < 32 ? 'Editing is off: SHEET_DASHBOARD_TOKEN is missing or too short.' : !isAllowed(email, cfg.writers) ? 'Editing is off: your e-mail address is not in WRITE_EMAILS.' : !hasKey ? 'Editing is off for this session: sign out and sign in again.' : '';
 const canWrite = (email) => writeReady() && isAllowed(email, cfg.allowed) && isAllowed(email, cfg.writers);
 let sa = null;
 try { sa = env.GOOGLE_SERVICE_ACCOUNT_JSON ? JSON.parse(env.GOOGLE_SERVICE_ACCOUNT_JSON) : null; } catch { sa = null; }
@@ -98,7 +99,7 @@ export const server = http.createServer(async (req, res) => {
     const p = url.pathname;
     const isPost = req.method === 'POST';
     if (req.method !== 'GET' && !isPost) return send(res, 405, 'Method not allowed', 'text/plain');
-    if (p === '/health') return send(res, 200, JSON.stringify({ ok: true, service: 'b2b-dashboard', configured: missing.length === 0, missing, editing: writeReady() && cfg.writers.length > 0 }), 'application/json');
+    if (p === '/health') return send(res, 200, JSON.stringify({ ok: true, service: 'b2b-dashboard', configured: missing.length === 0, missing, editing: writeReady() && cfg.writers.length > 0, editingSettings: { SHEET_WEBAPP_URL: webappUrlOk(cfg.webappUrl), SHEET_DASHBOARD_TOKEN: cfg.dashToken.length >= 32, WRITE_EMAILS: cfg.writers.length } }), 'application/json');
     if (missing.length) return send(res, 503, loginPage('Not configured yet. Missing settings: ' + missing.join(', ')));
     if (p === '/app.css' && !isPost) return send(res, 200, CSS, 'text/css; charset=utf-8', { 'cache-control': 'public, max-age=86400, immutable' });
     const ck = parseCookies(req.headers.cookie);
@@ -157,7 +158,7 @@ export const server = http.createServer(async (req, res) => {
     const fl = readCookieValue(cfg.secret, ck.fl);
     const c = await getData(url.searchParams.get('refresh') === '1');
     return send(res, 200, renderPage(page, { data: c.data, show: url.searchParams.get('show'), q: url.searchParams.get('q'), user: sess.e, fetchedAt: c.when, canWrite: writer, csrf,
-      sku: url.searchParams.get('sku') || '', flash: fl ? { k: fl.k, m: fl.m } : null }), undefined, fl ? { 'set-cookie': cookie('fl', '', 0) } : {});
+      sku: url.searchParams.get('sku') || '', why: writer ? '' : writeWhy(sess.e, !!sess.c), flash: fl ? { k: fl.k, m: fl.m } : null }), undefined, fl ? { 'set-cookie': cookie('fl', '', 0) } : {});
   } catch (e) {
     console.log('error:', String(e.message || e).slice(0, 200));
     return send(res, 500, loginPage('Something went wrong: ' + String(e.message || e).slice(0, 200)));
