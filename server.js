@@ -7,7 +7,7 @@ import { buildReport } from './completeness.js';
 import { renderPage, loginPage, CSS, PAGES } from './page.js';
 import { customersReport, ordersReport, stockReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
 import { makeCookieValue, readCookieValue, parseCookies, cookie, allowedList, isAllowed, loginUrl, emailFromCode } from './auth.js';
-import { parseForm, csrfFor, csrfOk, sameOrigin, checkStock, checkDeal, dealSentence, checkDealKey, checkPrices } from './actions.js';
+import { parseForm, csrfFor, csrfOk, sameOrigin, checkStock, checkDeal, dealSentence, checkDealKey, checkPrices, resolveCustomer, resolveProduct } from './actions.js';
 import { callSheet, webappUrlOk } from './webapp.js';
 
 const env = process.env;
@@ -68,9 +68,11 @@ const ACTIONS = {
       fields: { sku: c.sku, qty: c.qty, expected: c.expected }, payload: { sku: c.sku, qty: c.qty, expected: c.expected } };
   } },
   '/deals/add': { back: '/deals', kind: 'dash.deal.add', prepare(f, d) {
-    const c = checkDeal(f); if (!c.ok) return c;
-    const cu = d.customers.approved.find((x) => x.email.toLowerCase() === c.deal.email); if (!cu) return { ok: false, error: 'This customer is not in the approved customers.' };
-    if (c.deal.sku && !known(d.pricing.list, 'sku', c.deal.sku)) return { ok: false, error: 'This product is not in the pricing tab.' };
+    const who = resolveCustomer(f.email, d.customers.approved); if (!who.ok) return who;
+    let sku = '';
+    if (f.sku) { const pr = resolveProduct(f.sku, d.pricing.list); if (!pr.ok) return pr; sku = pr.sku; }
+    const c = checkDeal({ ...f, email: who.email, sku }); if (!c.ok) return c;
+    const cu = { company: who.company };
     const sentence = dealSentence(c.deal, cu.company + ' (' + c.deal.email + ')');
     return { ok: true, sentence: sentence.replace(/\.$/, '') + '?', lines: [], fields: { email: c.deal.email, sku: c.deal.sku, perKg: c.deal.perKg, packKg: c.deal.packKg, store: c.deal.store === 'FREE SHIPPING' ? '' : c.deal.store, shipping: c.deal.store === 'FREE SHIPPING' ? 'yes' : '', from: c.deal.from, until: c.deal.until },
       payload: { ...c.deal } };

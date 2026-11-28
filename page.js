@@ -115,12 +115,12 @@ function bodyDeals(d, ctx) {
   const r = d.deals, w = !!ctx.canWrite;
   const rows = r.list.map((x) => '<tr>' + cell(esc(x.email)) + cell('<b>' + esc(x.kind) + '</b>') + cell(esc(x.sku)) + cell(esc(x.perKg)) + cell(esc(x.packKg)) + cell(esc(x.from)) + cell(esc(x.until)) + stCell(x.st) +
     (w ? cell('<form class="inl" method="post" action="/deals/remove">' + csrfField(ctx) + hid('email', x.email) + hid('sku', x.sku) + hid('perKg', x.perKg) + hid('packKg', x.packKg) + hid('store', x.store) + '<button class="btn small plain" type="submit">Remove</button></form>') : '') + '</tr>').join('');
-  const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '">' + esc(c.company + ' (' + c.email + ')') + '</option>').join('');
-  const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '">' + esc(p.product + ' (' + p.sku + ')') + '</option>').join('');
+  const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
+  const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '" label="' + esc(p.product) + '"></option>').join('');
   const add = w ? section('Add a special offer', 'Choose one kind: a special price for a product, a store discount, or free shipping.',
     '<form class="form" method="post" action="/deals/add">' + csrfField(ctx) +
-    '<label class="wide">Customer (approved customers only)<select class="sel" name="email" required><option value="">Choose the customer</option>' + cust + '</select></label>' +
-    '<label>Product<span>for a special price</span><select class="sel" name="sku"><option value="">No product</option>' + prods + '</select></label>' +
+    '<label class="wide">Customer (approved customers only)<span>Start typing the e-mail address or the company name, then pick from the list</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione or a1@example.com"><datalist id="custlist">' + cust + '</datalist></label>' +
+    '<label>Product<span>for a special price: type the SKU or the name</span><input class="fld" name="sku" list="prodlist" autocomplete="off" maxlength="120" placeholder="empty = no product"><datalist id="prodlist">' + prods + '</datalist></label>' +
     '<label>Full box, price per kg<input class="fld" name="perKg" inputmode="decimal" maxlength="9" placeholder="e.g. 17.50"></label>' +
     '<label>Repacked, price per kg<input class="fld" name="packKg" inputmode="decimal" maxlength="9" placeholder="e.g. 21.00"></label>' +
     '<label>Store discount, %<span>whole order, no product</span><input class="fld" name="store" inputmode="decimal" maxlength="5" placeholder="e.g. 10"></label>' +

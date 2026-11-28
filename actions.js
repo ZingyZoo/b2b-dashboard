@@ -100,3 +100,25 @@ export function checkPrices(f) {
   values.forEach((v, i) => { if (norm(v) !== norm(expected[i])) changes.push({ tier: TIER_NAMES[Math.floor(i / 6)], label: BREAK_LABELS[i % 6], from: norm(expected[i]), to: norm(v) }); });
   return { ok: true, sku: f.sku, values, expected, changes };
 }
+
+// ---- typed search for the customer and the product (instead of a long list) ----
+const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function pick(input, items, key, labelOf, what) {
+  const q = fold(input);
+  if (!q) return { ok: false, error: 'Choose the ' + what + '.' };
+  const exact = items.filter((x) => fold(x[key]) === q);
+  if (exact.length === 1) return { ok: true, item: exact[0] };
+  const words = q.split(/\s+/).filter(Boolean);
+  const hits = items.filter((x) => { const t = fold(labelOf(x)); return words.every((w) => t.includes(w)); });
+  if (hits.length === 1) return { ok: true, item: hits[0] };
+  if (!hits.length) return { ok: false, error: 'No ' + (what === 'customer' ? 'approved ' : '') + what + ' matches "' + String(input).slice(0, 60) + '".' };
+  return { ok: false, error: hits.length + ' ' + what + 's match "' + String(input).slice(0, 60) + '": ' + hits.slice(0, 4).map(labelOf).join('; ') + (hits.length > 4 ? '; ...' : '') + '. Type more of the name, or the full e-mail or SKU.' };
+}
+export function resolveCustomer(input, approved) {
+  const r = pick(input, approved, 'email', (c) => c.company + ' ' + c.email, 'customer');
+  return r.ok ? { ok: true, email: r.item.email.toLowerCase(), company: r.item.company } : r;
+}
+export function resolveProduct(input, list) {
+  const r = pick(input, list, 'sku', (p) => p.product + ' ' + p.sku, 'product');
+  return r.ok ? { ok: true, sku: r.item.sku, product: r.item.product } : r;
+}

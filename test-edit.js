@@ -185,3 +185,22 @@ test('Workspace web app addresses are accepted, and a read-only person is told w
   const h = await (await get('/health', null)).json(); assert.deepEqual(h.editingSettings, { SHEET_WEBAPP_URL: true, SHEET_DASHBOARD_TOKEN: true, WRITE_EMAILS: 1 });
   assert.doesNotMatch(await (await get('/stock')).text(), /class="why"/);
 });
+test('special offer: the customer and the product are found by typing', async () => {
+  const { resolveCustomer, resolveProduct } = await import('./actions.js');
+  const ap = [{ email: 'a1@example.test', company: 'Campione Dolci S.r.l.' }, { email: 'a2@example.test', company: 'Exemple Bakery SARL' }, { email: 'x@other.test', company: 'Campione Dolci Praha' }];
+  assert.equal(resolveCustomer('A2@EXAMPLE.TEST', ap).email, 'a2@example.test');
+  assert.equal(resolveCustomer('bakery', ap).email, 'a2@example.test');
+  assert.equal(resolveCustomer('exémple', ap).email, 'a2@example.test');              // accents do not matter
+  assert.equal(resolveCustomer('campione praha', ap).email, 'x@other.test');
+  const many = resolveCustomer('campione', ap); assert.equal(many.ok, false); assert.match(many.error, /2 customers match/);
+  assert.match(resolveCustomer('zzz', ap).error, /No approved customer/); assert.equal(resolveCustomer('', ap).ok, false);
+  const pl = [{ sku: 'FD100', product: 'Strawberry slices' }, { sku: 'FD1000', product: 'Mango' }];
+  assert.equal(resolveProduct('fd100', pl).sku, 'FD100');                                // an exact SKU wins over FD1000
+  assert.equal(resolveProduct('mango', pl).sku, 'FD1000'); assert.equal(resolveProduct('fd', pl).ok, false);
+  // through the page: a typed company name, then the confirm page names the customer
+  calls = []; testHooks.setSheetReader = async () => demoTabs; await get('/deals?refresh=1');
+  const page = await (await get('/deals')).text(); assert.match(page, /<datalist id="custlist">/); assert.match(page, /name="email" list="custlist"/); assert.match(page, /label="Campione Dolci S.r.l."/);
+  const r = await post('/deals/add', { email: 'campione', shipping: 'yes' }); assert.equal(r.status, 200); const h = await r.text(); assert.match(h, /Campione Dolci/); assert.match(h, /name="email" value="a1@example.test"/);
+  const amb = await post('/deals/add', { email: 'example.test', shipping: 'yes' }); assert.equal(amb.status, 303); assert.match(await flashOf(amb), /2 customers match/);
+  assert.equal(calls.length, 0);
+});
