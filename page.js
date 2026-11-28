@@ -99,7 +99,7 @@ function bodyProducts(d, show) {
 // and a short label for each check with the long text in a small fold-out (plain HTML, no script).
 const short = (st, label) => !st.text && st.state === 'off' ? '' : chip(st.state, label);
 const fold = (text) => text ? '<details class="dt"><summary>Details</summary><p>' + esc(text) + '</p></details>' : '';
-function setupLabel(st) { const t = String(st.text || ''); return /^NOT READY/i.test(t) ? 'Not ready to order' : /^READY/i.test(t) ? (st.state === 'ok' ? 'Ready to order' : 'Ready, see note') : (t.slice(0, 28) || 'Not checked'); }
+function setupLabel(st) { const t = String(st.text || ''); return /^NOT READY/i.test(t) ? 'Not ready to order' : /^WAITING/i.test(t) ? 'Waiting for prices' : /^READY/i.test(t) ? (st.state === 'ok' ? 'Ready to order' : 'Ready, see note') : (t.slice(0, 28) || 'Not checked'); }
 function mailLabel(st) { const t = String(st.text || ''); return /^sent/i.test(t) ? 'Sent' : /pending/i.test(t) ? 'Waiting to be sent' : /not sent/i.test(t) ? 'Not sent' : t.slice(0, 28); }
 function bodyCustomers(d) {
   const r = d.customers, row = (c) => '<tr>' +
