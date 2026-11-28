@@ -9,6 +9,7 @@ import { customersReport, ordersReport, stockReport, shipmentsReport, pricingRep
 import { buildAll } from './server.js';
 import { demoShipTabs } from './demo-data.js';
 import { mkdirSync } from 'node:fs';
+import { matcher, applySearch, cleanQuery, isSearchable } from './search.js';
 import { makeCookieValue, readCookieValue, parseCookies, allowedList, isAllowed, loginUrl } from './auth.js';
 import { makeJwt, readTabs } from './google.js';
 
@@ -107,6 +108,36 @@ test('readTabs: only existing tabs are requested, GET only', async () => {
   const sheetCalls = calls.filter((c) => c[0].includes('sheets.googleapis.com'));
   assert.ok(sheetCalls.every((c) => c[1] === 'GET'));
   assert.ok(!sheetCalls.some((c) => c[0].includes('Nope')));
+});
+
+test('search: words, SKU signs, accents, all words must match', () => {
+  const m = matcher('fd 100');
+  assert.ok(m({ sku: 'FD100', product: 'Strawberry' })); assert.ok(matcher('FD_100')({ sku: 'FD100' })); assert.ok(matcher('fd100')({ sku: 'FD_100' }));
+  assert.ok(matcher('strawberry slices')({ product: 'Strawberry slices', sku: 'x' })); assert.ok(!matcher('strawberry mango')({ product: 'Strawberry slices' }));
+  assert.ok(matcher('muller')({ company: 'Müller GmbH' })); assert.ok(matcher('MÜLLER')({ company: 'muller' }));
+  assert.equal(matcher('   '), null); assert.equal(cleanQuery('a\u0000b'), 'a b'); assert.equal(cleanQuery('x'.repeat(300)).length, 100);
+  assert.ok(!matcher('ok')({ name: 'abc', st: { state: 'ok', text: '' } }), 'internal state words are not searched');
+  ['customers', 'orders', 'held', 'stock', 'pricing', 'deals'].forEach((p) => assert.ok(isSearchable(p), p));
+  ['overview', 'shipments', 'newproduct', 'activity'].forEach((p) => assert.ok(!isSearchable(p), p));
+});
+
+test('search on every searchable page filters rows and keeps the tiles', () => {
+  const data = buildAll(demoTabs, demoShipTabs);
+  const run = (page, q) => renderPage(page, { data, q, show: '', user: 'a@b.c', fetchedAt: 'now' });
+  let h = run('stock', 'mango'); assert.ok(h.includes('Mango pieces') && !h.includes('Strawberry slices') && /Showing <b>2<\/b> of 8/.test(h));
+  h = run('stock', 'fd200-box'); assert.ok(h.includes('Mango pieces') && /Showing <b>1<\/b>/.test(h));
+  h = run('pricing', 'FD_500'); assert.ok(h.includes('>FD500<') && !h.includes('>FD200<') && /Showing <b>1<\/b> of 4/.test(h));
+  h = run('deals', 'free shipping'); assert.ok(h.includes('a2@example.test') && !h.includes('n1@example.test'));
+  h = run('customers', 'bakery'); assert.ok(h.includes('Exemple Bakery') && !h.includes('Campione') && !h.includes('Muster Snacks'));
+  h = run('customers', 'DE123456789'); assert.ok(h.includes('Example Foods'));
+  h = run('orders', '1034'); assert.ok(h.includes('#1034') && !h.includes('#1031'));
+  h = run('held', '1028'); assert.ok(h.includes('#1028') && !h.includes('#1019'));
+  h = run('stock', 'zzzz'); assert.ok(/Nothing found/.test(h) && h.includes('Clear search'));
+  h = run('stock', '<script>alert(1)</script>'); assert.ok(!/<script/i.test(h) && h.includes('&lt;script&gt;'));
+  h = run('stock', ''); assert.ok(!h.includes('Showing'));
+  assert.ok(run('stock', '').includes('type="search"')); assert.ok(!run('overview', '').includes('type="search"'));
+  assert.ok(run('customers', 'bakery').includes('class="nav on"') && run('customers', 'zzzz').includes('<b>2</b>'), 'menu counters are not changed by a search');
+  assert.deepEqual(applySearch('overview', data, 'x').shown, null);
 });
 
 test('write the example pages', () => {

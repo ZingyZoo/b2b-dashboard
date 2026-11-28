@@ -1,6 +1,6 @@
-# b2b-dashboard (read only)
+# b2b-dashboard
 
-A small website, behind Google sign-in, that reads your management sheet "B2B Webshop" (and the shipments sheet) and shows everything in one place. It is READ ONLY: it cannot change the sheets, Shopify, QuickBooks or anything else. It has no packages to install (nothing from outside to go wrong).
+A small website, behind Google sign-in, that reads your management sheet "B2B Webshop" (and the shipments sheet) and shows everything in one place. It READS with a read-only key. It can also CHANGE three things (stock quantities, special offers, prices of one product), but only by sending the request to the sheet's own web app, which checks it again, writes it into the normal tabs, pushes it to Shopify and logs it. The dashboard has no write access to the sheet, to Shopify, QuickBooks or anything else. Editing is switched on only for the e-mail addresses in `WRITE_EMAILS`; everyone else in `ALLOWED_EMAILS` stays read only. It has no packages to install (nothing from outside to go wrong).
 
 Pages (the menu at the top):
 - **Overview**: what needs your attention (pending approvals, held orders, shipments, stock changes, special offers with errors, products with something missing).
@@ -14,10 +14,33 @@ Pages (the menu at the top):
 
 `example-pages/` holds one example file per page with made-up data. Open them in your browser (start with overview.html).
 
+## Editing (stock, special offers, prices)
+- **Stock**: type a new quantity in the row and press Change. You see a summary (from 84 to 90), confirm, and the sheet writes it and pushes it to Shopify. If Shopify refuses, the old number goes back into the sheet and you see why.
+- **Special offers**: the form on top: choose the customer (only approved customers) and either a product with a full box price and/or a repacked price per kg, or a store discount %, or free shipping, and optional dates. Remove asks for confirmation. The offer is created or removed in Shopify by the normal sheet sync.
+- **Pricing**: "Edit prices" on a product opens its 3 tiers x 6 prices. The summary lists exactly which prices change. Rules are the same as in the sheet (a price is never higher than the break before it; the full box price needs the box variant and weight).
+- Every change is written into the normal tab of the sheet (the sheet stays the record and the double-check) and the Log tab gets a line with your e-mail address.
+- Two people changing the same thing: the sheet refuses if the value is no longer what you saw ("changed meanwhile, reload").
+- Stock note: the sheet's normal stock push sends every stock change that is waiting, not only yours. That is the same push that runs every 10 minutes anyway.
+- Pricing note: if another product row in the sheet has typed prices that are not pushed yet, the dashboard refuses and asks you to push those in the sheet first, so nothing else is sent by mistake.
+
+## Step A: the sheet (Apps Script), once
+1. Open the sheet "B2B Webshop" > Extensions > Apps Script. Replace the whole content of `Code.gs` with the new `Code.gs` (it contains the dashboard door). Save.
+2. Reload the sheet. Menu **B2B Sync > Dashboard: create the access token**. A window shows a long token once. Copy it somewhere safe (a password manager). Running it again makes a new token and the old one stops working.
+3. In Apps Script: Deploy > Manage deployments > the pencil on your existing web app > Version: **New version** > Deploy. Keep the same URL (it is the one you already use for invoicing). Copy that web app URL (`https://script.google.com/macros/s/.../exec`).
+4. The invoicing token is not touched. The dashboard token is a separate one and works only for the 4 dashboard actions.
+
+## Step B: Render > b2b-dashboard > Environment (add these 3)
+| Name | Value |
+|---|---|
+| `SHEET_WEBAPP_URL` | the web app URL from step A.3 (must start with https://script.google.com/macros/s/ and end with /exec) |
+| `SHEET_DASHBOARD_TOKEN` | the token from step A.2 |
+| `WRITE_EMAILS` | the Google e-mail address(es) allowed to change things (a subset of ALLOWED_EMAILS). Empty = nobody can edit. |
+Save, wait for the restart, then **sign out and sign in once** (older sessions have no form key). `/health` shows `"editing":true` when it is on.
+
 ## Where the files go
 Create a NEW private repository on GitHub named `b2b-dashboard` and upload these files to its top level (not in a folder):
-`server.js`, `completeness.js`, `sections.js`, `google.js`, `auth.js`, `page.js`, `package.json` (and, if you like, `test.js`, `demo-data.js`, `README.md`).
-Updating an existing service: upload the files again to the same repository (replace the old ones, `sections.js` is new). Render redeploys by itself.
+`server.js`, `completeness.js`, `sections.js`, `google.js`, `auth.js`, `search.js`, `page.js`, `actions.js`, `webapp.js`, `package.json` (and, if you like, `test.js`, `test-edit.js`, `demo-data.js`, `README.md`).
+Updating an existing service: upload the files again to the same repository (replace the old ones, `actions.js` and `webapp.js` are new). Render redeploys by itself.
 This is a separate service from b2b-invoicing on purpose: it never holds your QuickBooks, SOS or Zaslat keys.
 
 ## Step 1: Google (once, about 15 minutes), console.cloud.google.com
@@ -51,8 +74,9 @@ Save. Render restarts the service. Open `https://YOUR-ADDRESS/health`: it must s
 
 ## Safety and data
 Sign-in only for the listed Google accounts; a signed session cookie (HttpOnly, Secure, 8 hours); only read access to the sheets (the key cannot write); no scripts in the pages; nothing is stored by the dashboard.
+Editing: only the addresses in WRITE_EMAILS; every change form carries a secret key tied to your session and is accepted only from this dashboard's own address (a fake form on another site is refused); every change shows a summary and needs a second click; the dashboard talks only to a Google Apps Script address and only with its own token; the sheet checks everything again, and refuses if the value changed meanwhile; one change at a time; each change is logged with your e-mail address. If the token ever leaks: run the menu item again (new token) and update Render.
 It shows business data: company, contact person and e-mail (Customers and Special offers pages), VAT numbers, order numbers and totals, and the entries of the Log tab (which can contain e-mail addresses). It never shows phone numbers or street addresses: the Shipments page shows only company, city and country. The logs of the service contain no names or e-mail addresses.
 Keep ALLOWED_EMAILS short. If a key was ever exposed: in Google delete that key (Service account > Keys) and create a new one.
 
 ## Not in this first version (next steps)
-Live Shopify data (status of products, translation coverage, images, stock in the shop), SOS, QuickBooks and Zaslat views, warehouse 2, and writing (the "Add a product" wizard and a special offers form are a later phase; today the page only shows the state).
+Live Shopify data (status of products, translation coverage, images, stock in the shop), SOS, QuickBooks and Zaslat views, warehouse 2, and the "Add a product" wizard (today that page only shows the state), and editing of customers/approvals.

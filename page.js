@@ -40,6 +40,15 @@ td{font-size:14px;padding:12px;border-bottom:1px solid #EFEDE8;vertical-align:to
 .tabs a b{margin-left:8px;background:#BC1919;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
 h2{margin:0;font-size:17px}.sec{margin-bottom:20px;overflow:hidden}.sech{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding:16px 20px 4px}.hint{font-size:13px;color:#5A5852}
 .list{margin:0;padding:0 20px 16px;list-style:none;display:flex;flex-direction:column;gap:10px}.list li{border:1px solid #E4E2DC;border-radius:10px;padding:10px 14px;font-size:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.list li .chip{min-width:92px;justify-content:center}.list a{font-weight:600;text-decoration:none}.list a:hover{text-decoration:underline}
+.okmsg{background:#E2F1E7;border:1px solid #BFE0CB;color:#1B6238;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:14px}
+.inl{display:flex;gap:6px;align-items:center;margin:0}.qty,.fld,.sel{min-height:40px;padding:0 10px;border:1px solid #CFCBC1;border-radius:8px;font:inherit;font-size:14px;background:#fff;color:#1B1B1A}
+.qty{width:90px}.fld{width:100%;min-width:90px}.sel{width:100%;min-width:200px}.qty:focus,.fld:focus,.sel:focus{outline:2px solid #1B1B1A;outline-offset:1px}
+.btn.small{min-height:40px;padding:0 12px;font-size:13px;cursor:pointer;font-family:inherit}.btn.plain{border-color:#CFCBC1;color:#9A1212}
+.form{padding:6px 20px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:end}.form label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:#3A3935}.form label span{font-weight:400;color:#5A5852;font-size:12px}
+.form .wide{grid-column:1/-1}.chk{flex-direction:row!important;align-items:center;gap:10px!important;min-height:44px}.chk input{width:20px;height:20px}
+.pgrid th,.pgrid td{padding:8px 10px}.pgrid .fld{min-width:84px;width:110px}
+.confirm{padding:20px}.confirm p{font-size:16px;margin:0 0 12px}.confirm ul{margin:0 0 18px;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}.confirm .row{display:flex;gap:10px;flex-wrap:wrap}
+.ro{font-size:12px;color:#5A5852}
 `;
 
 
@@ -59,7 +68,7 @@ export const PAGES = [['overview', 'Overview'], ['customers', 'Customers'], ['or
 const TITLES = { overview: ['Overview', 'Everything that needs your attention, from all the sheets.'], customers: ['Customers', 'Pending, approved and not approved customers with their VAT treatment and validity.'],
   orders: ['Orders', 'The latest invoices.'], held: ['Held orders', 'Orders the invoicing service stopped, and why.'], stock: ['Stock', 'The stock tab of the sheet against what was last applied in Shopify.'],
   pricing: ['Pricing', 'The prices of the 3 tiers per product, as typed in the sheet.'], deals: ['Special offers', 'Special prices, store discounts and free shipping per customer.'],
-  shipments: ['Shipments', 'Orders to prepare and ship, split by warehouse.'], activity: ['Activity log', 'The latest entries of the Log tab.'], newproduct: ['Add a product', 'The steps for a new product, and what is still missing for every product.'] };
+  shipments: ['Shipments', 'Orders to prepare and ship, split by warehouse.'], activity: ['Activity log', 'The latest entries of the Log tab.'], pricingedit: ['Edit prices', 'Change the prices of one product. You see a summary before anything is written.'], confirm: ['Please confirm', 'Nothing has been changed yet.'], newproduct: ['Add a product', 'The steps for a new product, and what is still missing for every product.'] };
 
 function bodyProducts(d, show) {
   const r = d.completeness, list = show === 'issues' ? r.products.filter((p) => p.issues > 0) : r.products, t = r.totals;
@@ -96,18 +105,25 @@ function bodyHeld(d) {
     section('Held orders', 'Fix the cause, then use the retry menu in the sheet', table(['Time', 'Order', 'Why it is held', 'Customer VAT', 'Total'], held, 'No held orders. Good.')) +
     section('Handled', 'The latest 30 marked DONE', table(['Time', 'Order', 'Why it was held', 'Customer VAT', 'Total'], done, 'Nothing handled yet.'));
 }
-function bodyPricing(d) {
-  const r = d.pricing, hd = ['Product', 'SKU'];
-  ['TIER 1', 'TIER 2', 'TIER 3'].forEach((t) => { hd.push(t + ': from 1 kg', t + ': from 15 kg', t + ': full box per kg'); }); hd.push('Status');
-  const rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + x.tiers.map((t) => cell(esc(t.breaks[0])) + cell(esc(t.breaks[4])) + cell(esc(t.box))).join('') + stCell(x.st) + '</tr>').join('');
-  return '<section class="tiles">' + tile('Products', r.totals.items) + tile('Status OK', r.totals.ok) + tile('To look at', r.totals.problems) + '</section>' +
-    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + section('Prices per kg, EUR', 'The 4 and 8 and 12 kg breaks are in the sheet tab Pricing all tiers', table(hd, rows));
-}
-function bodyDeals(d) {
-  const r = d.deals, rows = r.list.map((x) => '<tr>' + cell(esc(x.email)) + cell('<b>' + esc(x.kind) + '</b>') + cell(esc(x.sku)) + cell(esc(x.perKg)) + cell(esc(x.packKg)) + cell(esc(x.from)) + cell(esc(x.until)) + stCell(x.st) + '</tr>').join('');
+function bodyDeals(d, ctx) {
+  const r = d.deals, w = !!ctx.canWrite;
+  const rows = r.list.map((x) => '<tr>' + cell(esc(x.email)) + cell('<b>' + esc(x.kind) + '</b>') + cell(esc(x.sku)) + cell(esc(x.perKg)) + cell(esc(x.packKg)) + cell(esc(x.from)) + cell(esc(x.until)) + stCell(x.st) +
+    (w ? cell('<form class="inl" method="post" action="/deals/remove">' + csrfField(ctx) + hid('email', x.email) + hid('sku', x.sku) + hid('perKg', x.perKg) + hid('packKg', x.packKg) + hid('store', x.store) + '<button class="btn small plain" type="submit">Remove</button></form>') : '') + '</tr>').join('');
+  const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '">' + esc(c.company + ' (' + c.email + ')') + '</option>').join('');
+  const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '">' + esc(p.product + ' (' + p.sku + ')') + '</option>').join('');
+  const add = w ? section('Add a special offer', 'Choose one kind: a special price for a product, a store discount, or free shipping.',
+    '<form class="form" method="post" action="/deals/add">' + csrfField(ctx) +
+    '<label class="wide">Customer (approved customers only)<select class="sel" name="email" required><option value="">Choose the customer</option>' + cust + '</select></label>' +
+    '<label>Product<span>for a special price</span><select class="sel" name="sku"><option value="">No product</option>' + prods + '</select></label>' +
+    '<label>Full box, price per kg<input class="fld" name="perKg" inputmode="decimal" maxlength="9" placeholder="e.g. 17.50"></label>' +
+    '<label>Repacked, price per kg<input class="fld" name="packKg" inputmode="decimal" maxlength="9" placeholder="e.g. 21.00"></label>' +
+    '<label>Store discount, %<span>whole order, no product</span><input class="fld" name="store" inputmode="decimal" maxlength="5" placeholder="e.g. 10"></label>' +
+    '<label class="chk"><input type="checkbox" name="shipping" value="yes">Free shipping (no product, no prices)</label>' +
+    '<label>Valid from<span>empty = today</span><input class="fld" type="date" name="from"></label><label>Valid until<span>empty = no end</span><input class="fld" type="date" name="until"></label>' +
+    '<div class="wide"><button class="btn red small" type="submit">Review the offer</button></div></form>') : '';
   return '<section class="tiles">' + tile('Lines', r.totals.lines) + tile('Active', r.totals.active) + tile('Expired', r.totals.expired) + tile('Errors', r.totals.problems) + '</section>' +
-    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
-    section('Special offers per customer', 'You edit them in the sheet, tab Special deals', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'], rows, 'No special offers.'));
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + add +
+    section('Special offers per customer', w ? 'Remove asks for confirmation first.' : 'Special prices, store discounts and free shipping', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'].concat(w ? ['Remove'] : []), rows, 'No special offers.'));
 }
 function bodyActivity(d) {
   const r = d.activity, rows = r.list.map((x) => '<tr>' + cell(esc(x.time)) + cell(chip(x.st, x.level || 'info')) + cell(esc(x.msg)) + '</tr>').join('');
@@ -121,11 +137,41 @@ function bodyNewProduct(d, show) {
   return section('The steps for a new product', 'This page only shows the state. You do the steps in the sheet and Shopify.', '<ol style="margin:0;padding:6px 20px 16px 40px;display:flex;flex-direction:column;gap:8px;font-size:14px">' + steps.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>') +
     '<h2 style="margin:8px 0 6px">What is still missing, per product</h2><div class="hint" style="margin-bottom:14px">A new product shows here with everything missing, until you finish the steps.</div>' + bodyProducts(d, show);
 }
-function bodyStock(d) {
-  const r = d.stock, rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b><div class="hint">' + esc(x.variant) + '</div>') + cell(esc(x.sku)) + cell(esc(x.qty)) + cell(esc(x.applied)) + cell(esc(x.policy)) + stCell(x.st) + '</tr>').join('');
+const hid = (n, v) => '<input type="hidden" name="' + esc(n) + '" value="' + esc(v) + '">';
+const csrfField = (ctx) => hid('csrf', ctx.csrf || '');
+function bodyStock(d, ctx) {
+  const r = d.stock, w = !!ctx.canWrite;
+  const rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b><div class="hint">' + esc(x.variant) + '</div>') + cell(esc(x.sku)) + cell(esc(x.qty)) + cell(esc(x.applied)) + cell(esc(x.policy)) + stCell(x.st) +
+    (w ? cell('<form class="inl" method="post" action="/stock/save">' + csrfField(ctx) + hid('sku', x.sku) + hid('expected', x.qty) + '<input class="qty" name="qty" value="' + esc(x.qty) + '" inputmode="numeric" pattern="[0-9]*" maxlength="7" aria-label="New quantity of ' + esc(x.sku) + '"><button class="btn small" type="submit">Change</button></form>') : '') + '</tr>').join('');
   return '<section class="tiles">' + tile('Items', r.totals.items) + tile('Changes waiting', r.totals.waiting, 'typed in the sheet, not pushed yet') + tile('Not applied', r.totals.notApplied, 'Shopify refused the change') + tile('Out of stock', r.totals.out) + '</section>' +
     r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
-    section('Stock by item', 'Quantity = the sheet. Last applied = what Shopify had at the last sync. Problems first.', table(['Product', 'SKU', 'Quantity (sheet)', 'Last applied', 'Allow at 0', 'Status'], rows));
+    section('Stock by item', w ? 'Type a new quantity and press Change. You see a summary first, then it goes into the sheet and into Shopify.' : 'Quantity = the sheet. Last applied = what Shopify had at the last sync. Problems first.',
+      table(['Product', 'SKU', 'Quantity (sheet)', 'Last applied', 'Allow at 0', 'Status'].concat(w ? ['Change'] : []), rows));
+}
+function bodyPricing(d, ctx) {
+  const r = d.pricing, w = !!ctx.canWrite, hd = ['Product', 'SKU'];
+  ['TIER 1', 'TIER 2', 'TIER 3'].forEach((t) => { hd.push(t + ': from 1 kg', t + ': from 15 kg', t + ': full box per kg'); }); hd.push('Status'); if (w) hd.push('Edit');
+  const rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + x.tiers.map((t) => cell(esc(t.breaks[0])) + cell(esc(t.breaks[4])) + cell(esc(t.box))).join('') + stCell(x.st) +
+    (w ? cell('<a class="btn small" href="/pricing/edit?sku=' + encodeURIComponent(x.sku) + '">Edit prices</a>') : '') + '</tr>').join('');
+  return '<section class="tiles">' + tile('Products', r.totals.items) + tile('Status OK', r.totals.ok) + tile('To look at', r.totals.problems) + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + section('Prices per kg, EUR', 'The 4 and 8 and 12 kg breaks are on the edit page and in the sheet tab Pricing all tiers', table(hd, rows));
+}
+function bodyPricingEdit(d, ctx) {
+  const x = d.pricing.list.find((p) => p.sku === ctx.sku);
+  if (!x) return '<div class="note">This SKU is not in the pricing tab.</div><a class="btn" href="/pricing">Back to Pricing</a>';
+  const labels = ['from 1 kg', 'from 4 kg', 'from 8 kg', 'from 12 kg', 'from 15 kg', 'Full box, per kg'];
+  const head = ['Tier'].concat(labels);
+  const rows = [0, 1, 2].map((t) => '<tr>' + cell('<b>TIER ' + (t + 1) + '</b>') + labels.map((l, i) => { const k = t * 6 + i; return cell('<input class="fld" name="v' + k + '" value="' + esc(x.raw[k]) + '" inputmode="decimal" maxlength="9" aria-label="TIER ' + (t + 1) + ' ' + esc(l) + '">' + hid('e' + k, x.raw[k])); }).join('') + '</tr>').join('');
+  return '<form method="post" action="/pricing/save">' + csrfField(ctx) + hid('sku', x.sku) +
+    section(x.product + ' (' + x.sku + ')', 'EUR per kg. A price must not be higher than the break before it. Leave a break empty to skip it.', table(head, rows).replace('<table>', '<table class="pgrid">') +
+      '<div class="form"><div class="wide ro">Status now: ' + esc(x.st.text || STATE_LABEL[x.st.state]) + '. The full box price needs the box variant and its weight in the Boxes tab.</div><div class="wide"><button class="btn red small" type="submit">Review the changes</button> <a class="btn small" href="/pricing">Cancel</a></div></div>') + '</form>';
+}
+function bodyConfirm(ctx) {
+  const c = ctx.confirm;
+  return '<section class="card sec confirm"><p><b>' + esc(c.sentence) + '</b></p>' + (c.lines && c.lines.length ? '<ul>' + c.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') +
+    '<form method="post" action="' + esc(c.action) + '">' + csrfField(ctx) + hid('confirm', '1') + Object.entries(c.fields).map(([k, v]) => hid(k, v)).join('') +
+    '<div class="row"><button class="btn red" type="submit">Yes, do it</button><a class="btn" href="' + esc(c.cancel) + '">Cancel</a></div></form>' +
+    '<p class="ro" style="margin-top:14px">It is written into the sheet and pushed to Shopify. The sheet keeps the record and the Log tab gets a line with your e-mail address.</p></section>';
 }
 function bodyShipments(d) {
   const r = d.shipments;
@@ -152,23 +198,24 @@ function bodyOverview(d, href) {
 
 export function renderPage(name, ctx) {
   const { user, fetchedAt, demo, inlineCss, show } = ctx;
+  const navOn = name === 'pricingedit' ? 'pricing' : (ctx.navOn || name);
   const q = demo ? '' : cleanQuery(ctx.q);
   const searched = applySearch(name, ctx.data, q);
   const data = searched.data;
   const href = (n) => (demo ? n + '.html' : (n === 'overview' ? '/' : '/' + n));
   const t = TITLES[name] || TITLES.overview;
   const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open };
-  const nav = PAGES.map(([k, l]) => '<a class="nav' + (k === name ? ' on' : '') + '" href="' + href(k) + '"><span>' + esc(l) + '</span>' + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('');
+  const nav = PAGES.map(([k, l]) => '<a class="nav' + (k === navOn ? ' on' : '') + '" href="' + href(k) + '"><span>' + esc(l) + '</span>' + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('');
   const notes = (name === 'newproduct' ? data.completeness.notes : []).map((n) => '<div class="note">' + esc(n) + '</div>').join('');
-  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data), pricing: () => bodyPricing(data), deals: () => bodyDeals(data), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
+  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), pricingedit: () => bodyPricingEdit(data, ctx), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
     (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css?v=' + CSS_VERSION + '">') + '</head><body><div class="shell">' +
-    '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>Dashboard, read only</span></div>' + nav +
+    '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>' + (ctx.canWrite ? 'Dashboard' : 'Dashboard, read only') + '</span></div>' + nav +
     (demo ? '<div class="who">Example data only.</div>' : '<div class="who">' + (user ? esc(user) + '<br>' : '') + '<a href="/logout">Sign out</a></div>') + '</aside>' +
     '<main class="main"><header><div><h1>' + esc(t[0]) + '</h1><div class="sub">' + esc(t[1]) + (demo ? ' <b>Example data.</b>' : '') + '</div></div>' +
     '<div class="bar">' + (demo || !isSearchable(name) ? '' : '<form class="search" method="get" action="' + href(name) + '" role="search"><input type="search" name="q" value="' + esc(q) + '" placeholder="Search SKU, product, customer, order..." aria-label="Search this page" maxlength="100" autocomplete="off"><button class="btn red" type="submit">Search</button></form>') +
     '<span>Read ' + esc(fetchedAt) + '</span>' + (demo ? '' : '<a class="btn" href="' + href(name) + '?refresh=1' + (q ? '&amp;q=' + encodeURIComponent(q) : '') + '">Refresh</a>') + '</div></header>' +
-    notes + (q && searched.shown !== null ? '<p class="found">' + (searched.shown ? 'Showing <b>' + searched.shown + '</b> of ' + searched.total + ' for "' + esc(q) + '".' : 'Nothing found for "<b>' + esc(q) + '</b>".') + ' <a href="' + href(name) + '">Clear search</a></p>' : '') + body.split('__SELF__').join(href(name)) + '</main></div></body></html>';
+    (ctx.flash ? '<div class="' + (ctx.flash.k === 'ok' ? 'okmsg' : 'note') + '" role="status">' + esc(ctx.flash.m) + '</div>' : '') + notes + (q && searched.shown !== null ? '<p class="found">' + (searched.shown ? 'Showing <b>' + searched.shown + '</b> of ' + searched.total + ' for "' + esc(q) + '".' : 'Nothing found for "<b>' + esc(q) + '</b>".') + ' <a href="' + href(name) + '">Clear search</a></p>' : '') + body.split('__SELF__').join(href(name)) + '</main></div></body></html>';
 }
 
 export const loginPage = (msg) => '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><link rel="stylesheet" href="/app.css"></head><body>' +

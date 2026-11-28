@@ -95,7 +95,8 @@ export function pricingReport(tabs) {
     const tiers = [0, 1, 2].map((ti) => { const f = 2 + ti * 6; return { breaks: BREAKS.map((b, i) => money(txt(r, f + i))), box: money(txt(r, f + 5)) }; });
     const miss = tiers.some((x) => !x.breaks[0]);
     const st = statusState(txt(r, 20));
-    return { sku: txt(r, 0), product: txt(r, 1), tiers, st: miss && st.state === 'ok' ? state('warn', 'A price is empty') : st };
+    const raw = []; for (let ti = 0; ti < 3; ti++) for (let i = 0; i < 6; i++) raw.push(money(txt(r, 2 + ti * 6 + i)));
+    return { sku: txt(r, 0), product: txt(r, 1), tiers, raw, st: miss && st.state === 'ok' ? state('warn', 'A price is empty') : st };
   });
   return { list, breaks: BREAKS, notes: Array.isArray(t) ? [] : ['The tab "Pricing all tiers" was not found in the sheet.'],
     totals: { items: list.length, ok: list.filter((x) => x.st.state === 'ok').length, problems: list.filter((x) => x.st.state !== 'ok').length } };
@@ -107,7 +108,7 @@ export function dealsReport(tabs) {
   const list = rows(t).filter((r) => txt(r, 0)).map((r) => {
     const store = txt(r, 4), sku = txt(r, 1);
     const kind = /^free[\s_-]*shipping$/i.test(store) ? 'Free shipping' : store ? 'Store discount ' + store + ' %' : (txt(r, 2) && txt(r, 3)) ? 'Special price: box and repacked' : txt(r, 3) ? 'Special price: repacked' : 'Special price: full box';
-    return { email: txt(r, 0), kind, sku, perKg: txt(r, 2), packKg: txt(r, 3), from: txt(r, 5), until: txt(r, 6), st: statusState(txt(r, 12)) };
+    return { email: txt(r, 0), kind, store, sku, perKg: txt(r, 2), packKg: txt(r, 3), from: txt(r, 5), until: txt(r, 6), st: statusState(txt(r, 12)) };
   });
   return { list, notes: Array.isArray(t) ? [] : ['The tab "Special deals" does not exist yet.'],
     totals: { lines: list.length, active: list.filter((x) => x.st.state === 'ok').length, problems: list.filter((x) => x.st.state === 'bad').length, expired: list.filter((x) => /expired/i.test(x.st.text)).length } };
