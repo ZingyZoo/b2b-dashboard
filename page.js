@@ -149,10 +149,9 @@ function bodyStock(d, ctx) {
       table(['Product', 'SKU', 'Quantity (sheet)', 'Last applied', 'Allow at 0', 'Status'].concat(w ? ['Change'] : []), rows));
 }
 function bodyPricing(d, ctx) {
-  const r = d.pricing, w = !!ctx.canWrite, hd = ['Product', 'SKU'];
-  ['TIER 1', 'TIER 2', 'TIER 3'].forEach((t) => { hd.push(t + ': from 1 kg', t + ': from 15 kg', t + ': full box per kg'); }); hd.push('Status'); if (w) hd.push('Edit');
-  const rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + x.tiers.map((t) => cell(esc(t.breaks[0])) + cell(esc(t.breaks[4])) + cell(esc(t.box))).join('') + stCell(x.st) +
-    (w ? cell('<a class="btn small" href="/pricing/edit?sku=' + encodeURIComponent(x.sku) + '">Edit prices</a>') : '') + '</tr>').join('');
+  const r = d.pricing, w = !!ctx.canWrite, hd = ['Product', 'SKU'].concat(w ? ['Edit'] : []);
+  ['TIER 1', 'TIER 2', 'TIER 3'].forEach((t) => { hd.push(t + ': from 1 kg', t + ': from 15 kg', t + ': full box per kg'); }); hd.push('Status');
+  const rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + (w ? cell('<a class="btn small" href="/pricing/edit?sku=' + encodeURIComponent(x.sku) + '">Edit prices</a>') : '') + x.tiers.map((t) => cell(esc(t.breaks[0])) + cell(esc(t.breaks[4])) + cell(esc(t.box))).join('') + stCell(x.st) + '</tr>').join('');
   return '<section class="tiles">' + tile('Products', r.totals.items) + tile('Status OK', r.totals.ok) + tile('To look at', r.totals.problems) + '</section>' +
     r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + section('Prices per kg, EUR', 'The 4 and 8 and 12 kg breaks are on the edit page and in the sheet tab Pricing all tiers', table(hd, rows));
 }
