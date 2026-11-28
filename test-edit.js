@@ -160,3 +160,19 @@ test('the page after a change reads the sheet again', async () => {
   reply = { ok: true, message: 'ok' }; await post('/stock/save', { sku: 'FD100', qty: '91', expected: '84', confirm: '1' });
   await get('/stock'); assert.equal(reads, before + 1);
 });
+test('pricing page: one row per product, a pop-up per tier, same save route', async () => {
+  calls = []; reply = { ok: true, message: 'pushed' };
+  testHooks.setSheetReader = async () => demoTabs;
+  const page = await (await get('/pricing?refresh=1')).text();
+  assert.match(page, /class="tierbtn" href="#m0-0"/); assert.match(page, /id="m0-2"/); assert.doesNotMatch(page, /from 15 kg<\/th>/);
+  const viewer = await (await get('/pricing', 'viewer@example.test')).text();
+  assert.doesNotMatch(viewer, /class="modal"/); assert.doesNotMatch(viewer, /href="#m0-0"/);
+  // the form of the first product (all 3 pop-ups sit in one form): change one Tier 2 price, the other tiers stay as they are
+  const form = /<form method="post" action="\/pricing\/save">([\s\S]*?)<\/form>/.exec(page)[1];
+  const f = {}; for (const m of form.matchAll(/<input[^>]*name="([ve]\d+|sku)"[^>]*value="([^"]*)"/g)) f[m[1]] = m[2];
+  for (const m of form.matchAll(/<input[^>]*value="([^"]*)"[^>]*name="([ve]\d+|sku)"/g)) f[m[2]] = m[1];
+  assert.equal(Object.keys(f).filter((k) => /^v/.test(k)).length, 18); assert.equal(Object.keys(f).filter((k) => /^e/.test(k)).length, 18);
+  const sku = f.sku; f.v7 = '20.40';
+  const c = await post('/pricing/save', f); assert.equal(c.status, 200); const h = await c.text(); assert.match(h, /TIER 2, from 4 kg/); assert.doesNotMatch(h, /TIER 1/);
+  await post('/pricing/save', { ...f, confirm: '1' }); assert.equal(calls.length, 1); assert.equal(calls[0].body.sku, sku); assert.equal(calls[0].body.values[7], '20.40');
+});

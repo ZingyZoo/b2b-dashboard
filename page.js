@@ -49,6 +49,12 @@ h2{margin:0;font-size:17px}.sec{margin-bottom:20px;overflow:hidden}.sech{display
 .pgrid th,.pgrid td{padding:8px 10px}.pgrid .fld{min-width:84px;width:110px}
 .confirm{padding:20px}.confirm p{font-size:16px;margin:0 0 12px}.confirm ul{margin:0 0 18px;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}.confirm .row{display:flex;gap:10px;flex-wrap:wrap}
 .ro{font-size:12px;color:#5A5852}
+.tierbtn{display:block;min-width:150px;padding:8px 12px;border:1px solid #D9D6CE;border-radius:10px;background:#fff;text-decoration:none;font-size:13px;line-height:1.5;color:#1B1B1A}
+a.tierbtn:hover,a.tierbtn:focus{border-color:#1B1B1A;background:#FAF9F6}.tierbtn span{display:block;color:#5A5852}.tierbtn b{font-weight:600}.tierbtn.static{background:transparent;border-color:transparent;padding-left:0}
+.modal{display:none;position:fixed;inset:0;z-index:50;align-items:center;justify-content:center;background:rgba(27,27,26,.45);padding:16px}.modal:target{display:flex}
+.mback{position:absolute;inset:0}.mbox{position:relative;z-index:1;background:#fff;border-radius:14px;padding:22px;width:100%;max-width:520px;max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.mbox h2{margin:0 0 4px}.mbox .ro{margin:0 0 16px}.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.mgrid label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
+.mgrid .box{grid-column:1/-1;border-top:1px solid #E4E2DC;padding-top:12px}.mrow{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
 `;
 
 
@@ -149,11 +155,21 @@ function bodyStock(d, ctx) {
       table(['Product', 'SKU', 'Quantity (sheet)', 'Last applied', 'Allow at 0', 'Status'].concat(w ? ['Change'] : []), rows));
 }
 function bodyPricing(d, ctx) {
-  const r = d.pricing, w = !!ctx.canWrite, hd = ['Product', 'SKU'].concat(w ? ['Edit'] : []);
-  ['TIER 1', 'TIER 2', 'TIER 3'].forEach((t) => { hd.push(t + ': from 1 kg', t + ': from 15 kg', t + ': full box per kg'); }); hd.push('Status');
-  const rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + (w ? cell('<a class="btn small" href="/pricing/edit?sku=' + encodeURIComponent(x.sku) + '">Edit prices</a>') : '') + x.tiers.map((t) => cell(esc(t.breaks[0])) + cell(esc(t.breaks[4])) + cell(esc(t.box))).join('') + stCell(x.st) + '</tr>').join('');
+  const r = d.pricing, w = !!ctx.canWrite;
+  const LAB = ['from 1 kg', 'from 4 kg', 'from 8 kg', 'from 12 kg', 'from 15 kg', 'Full box, per kg'];
+  const tierCell = (x, i, t) => {
+    const T = x.tiers[t], inner = '<b>TIER ' + (t + 1) + '</b><span>1 kg: ' + esc(T.breaks[0] || '-') + '</span><span>Full box: ' + esc(T.box || '-') + '</span>';
+    return w ? '<a class="tierbtn" href="#m' + i + '-' + t + '" aria-label="Edit TIER ' + (t + 1) + ' of ' + esc(x.sku) + '">' + inner + '</a>' : '<div class="tierbtn static">' + inner + '</div>';
+  };
+  const rows = r.list.map((x, i) => '<tr>' + cell('<b>' + esc(x.product) + '</b>') + cell(esc(x.sku)) + [0, 1, 2].map((t) => cell(tierCell(x, i, t))).join('') + stCell(x.st) + '</tr>').join('');
+  const modals = w ? r.list.map((x, i) => '<form method="post" action="/pricing/save">' + csrfField(ctx) + hid('sku', x.sku) + x.raw.map((v, k) => hid('e' + k, v)).join('') +
+    [0, 1, 2].map((t) => '<div class="modal" id="m' + i + '-' + t + '" role="dialog" aria-label="Edit TIER ' + (t + 1) + ' of ' + esc(x.sku) + '"><a class="mback" href="#close" aria-label="Close"></a><div class="mbox">' +
+      '<h2>' + esc(x.product) + ' (' + esc(x.sku) + ')</h2><p class="ro">TIER ' + (t + 1) + ', EUR per kg. A price must not be higher than the break before it. Leave a break empty to skip it.</p><div class="mgrid">' +
+      LAB.map((l, j) => { const k = t * 6 + j; return '<label' + (j === 5 ? ' class="box"' : '') + '>' + esc(l) + '<input class="fld" name="v' + k + '" value="' + esc(x.raw[k]) + '" inputmode="decimal" maxlength="9"></label>'; }).join('') +
+      '</div><div class="mrow"><button class="btn red small" type="submit">Review the changes</button><a class="btn small" href="#close">Cancel</a></div></div></div>').join('') + '</form>').join('') : '';
   return '<section class="tiles">' + tile('Products', r.totals.items) + tile('Status OK', r.totals.ok) + tile('To look at', r.totals.problems) + '</section>' +
-    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + section('Prices per kg, EUR', 'The 4 and 8 and 12 kg breaks are on the edit page and in the sheet tab Pricing all tiers', table(hd, rows));
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Prices per kg, EUR', w ? 'Click a tier to change its prices. You see a summary before anything is written.' : 'Per product and tier. The other breaks are in the sheet tab Pricing all tiers', table(['Product', 'SKU', 'Tier 1', 'Tier 2', 'Tier 3', 'Status'], rows)) + modals;
 }
 function bodyPricingEdit(d, ctx) {
   const x = d.pricing.list.find((p) => p.sku === ctx.sku);
