@@ -62,6 +62,7 @@ a.tierbtn:hover,a.tierbtn:focus{border-color:#1B1B1A;background:#FAF9F6}.tierbtn
 .mback{position:absolute;inset:0}.mbox{position:relative;z-index:1;background:#fff;border-radius:14px;padding:22px;width:100%;max-width:520px;max-height:90vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 .mbox h2{margin:0 0 4px}.mbox .ro{margin:0 0 16px}.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.mgrid label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
 .mgrid .box{grid-column:1/-1;border-top:1px solid #E4E2DC;padding-top:12px}.mrow{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.sm{font-size:12px;color:#5A5852;line-height:1.4;word-break:break-word}.note1{margin-top:4px;font-style:italic}.dt{margin-top:6px}.dt summary{cursor:pointer;font-size:12px;color:#5A5852;font-weight:600}.dt p{margin:6px 0 0;font-size:12px;line-height:1.45;max-width:340px;color:#3A3935}
 `;
 
 
@@ -94,10 +95,22 @@ function bodyProducts(d, show) {
     '<section class="card">' + table(['Product'].concat(COLS.map((c) => c[1])), rows) + '</section>' +
     '<div class="foot">Done = set up and the status is OK. To check = exists but not finished. Missing = needs your action. Off = switched off on purpose (for example a sample with an empty price).</div>';
 }
+// A compact customer table: 7 columns instead of 12 (company + contact + e-mail together, VAT + VIES together, tier + VAT treatment together),
+// and a short label for each check with the long text in a small fold-out (plain HTML, no script).
+const short = (st, label) => !st.text && st.state === 'off' ? '' : chip(st.state, label);
+const fold = (text) => text ? '<details class="dt"><summary>Details</summary><p>' + esc(text) + '</p></details>' : '';
+function setupLabel(st) { const t = String(st.text || ''); return /^NOT READY/i.test(t) ? 'Not ready to order' : /^READY/i.test(t) ? (st.state === 'ok' ? 'Ready to order' : 'Ready, see note') : (t.slice(0, 28) || 'Not checked'); }
+function mailLabel(st) { const t = String(st.text || ''); return /^sent/i.test(t) ? 'Sent' : /pending/i.test(t) ? 'Waiting to be sent' : /not sent/i.test(t) ? 'Not sent' : t.slice(0, 28); }
 function bodyCustomers(d) {
-  const r = d.customers, row = (c) => '<tr>' + cell('<b>' + esc(c.company) + '</b><div class="hint">' + esc(c.contact) + '</div>') + cell(esc(c.email)) + cell(esc(c.vat)) + stCell(c.vies) + cell(esc(c.viesName)) + cell(esc(c.treatment)) +
-    cell(esc(c.tier)) + cell(esc(c.market)) + stCell(c.setup) + stCell(c.mail) + stCell(c.nameCheck) + cell(esc(c.note)) + '</tr>';
-  const head = ['Company', 'E-mail', 'VAT number', 'VIES check (validity)', 'Company name in VIES', 'VAT treatment', 'Tier', 'Market', 'Setup check', 'Approval e-mail', 'Name check', 'Your note'];
+  const r = d.customers, row = (c) => '<tr>' +
+    cell('<b>' + esc(c.company) + '</b><div class="sm">' + esc(c.contact) + '</div><div class="sm">' + esc(c.email) + '</div>' + (c.note && c.note !== 'OK' ? '<div class="sm note1">Note: ' + esc(c.note) + '</div>' : '')) +
+    cell(esc(c.vat) + '<div>' + (c.vies.text || c.vies.state !== 'off' ? chip(c.vies.state, c.vies.text || 'valid') : '') + '</div><div class="sm">' + esc(c.viesName) + '</div>') +
+    cell('<b>' + esc(c.tier) + '</b>' + (c.market && c.market !== c.tier ? '<span class="sm"> · market ' + esc(c.market) + '</span>' : '') + '<div class="sm">' + esc(c.treatment) + '</div>') +
+    cell(short(c.setup, setupLabel(c.setup)) + fold(c.setup.text)) +
+    cell(short(c.mail, mailLabel(c.mail)) + (/^sent/i.test(c.mail.text) ? '<div class="sm">' + esc(c.mail.text.replace(/^sent\s*/i, '')) + '</div>' : '')) +
+    cell(short(c.nameCheck, String(c.nameCheck.text || '').length > 26 ? String(c.nameCheck.text).slice(0, 24) + '…' : c.nameCheck.text) + (String(c.nameCheck.text || '').length > 26 ? fold(c.nameCheck.text) : '')) +
+    '</tr>';
+  const head = ['Customer', 'VAT number and check', 'Tier and VAT treatment', 'Setup check', 'Approval e-mail', 'Name check'];
   return '<section class="tiles">' + tile('Waiting for approval', r.totals.pending) + tile('Approved', r.totals.approved) + tile('Not approved (blocked)', r.totals.blocked) + tile('Approved, need a look', r.totals.needsAttention, 'setup problem or e-mail not sent') + '</section>' +
     r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
     section('Waiting for approval', 'You approve them in the sheet, tab 1 Pending approval', table(head, r.pending.map(row).join(''), 'No registration is waiting.')) +
