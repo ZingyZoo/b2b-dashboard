@@ -23,6 +23,7 @@ const SEARCH = {
   orders: [['orders', 'log']],
   held: [['orders', 'heldOpen'], ['orders', 'heldDoneList']],
   stock: [['stock', 'list']],
+  skus: [['skus', 'list']],
   pricing: [['pricing', 'list']],
   deals: [['deals', 'list']],
 };

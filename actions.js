@@ -37,6 +37,20 @@ export function checkStock(f) {
   return { ok: true, sku: f.sku, qty: f.qty, expected: f.expected === undefined ? undefined : f.expected };
 }
 
+// ---- warehouse of a full box ----
+export function checkWarehouse(f, own, names) {
+  if (!f.sku) return { ok: false, error: 'No SKU.' };
+  const wh = String(f.warehouse || '').trim();
+  const target = wh === own ? '' : wh;
+  if (target && !names.includes(target)) return { ok: false, error: 'Choose a warehouse from the list.' };
+  const partner = String(f.partnerSku || '').trim();
+  if (target) {
+    if (!partner) return { ok: false, error: 'Type the SKU that the partner warehouse uses for this box.' };
+    if (!/^[A-Za-z0-9][A-Za-z0-9._\-\/ ]{0,39}$/.test(partner)) return { ok: false, error: 'The partner SKU may only have letters, digits, space and . _ - / (at most 40 characters).' };
+  }
+  return { ok: true, sku: f.sku, warehouse: target, partnerSku: target ? partner : '', expectedWarehouse: String(f.expectedWarehouse || '').trim(), expectedPartner: String(f.expectedPartner || '').trim() };
+}
+
 // ---- special offers ----
 export function checkDeal(f) {
   const d = { email: (f.email || '').toLowerCase(), sku: f.sku || '', perKg: f.perKg || '', packKg: f.packKg || '', store: '', from: f.from || '', until: f.until || '' };

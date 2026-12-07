@@ -5,9 +5,9 @@ import crypto from 'node:crypto';
 import { readTabs } from './google.js';
 import { buildReport } from './completeness.js';
 import { renderPage, loginPage, CSS, PAGES } from './page.js';
-import { customersReport, ordersReport, stockReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
+import { customersReport, ordersReport, stockReport, skuReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
 import { makeCookieValue, readCookieValue, parseCookies, cookie, allowedList, isAllowed, loginUrl, emailFromCode } from './auth.js';
-import { parseForm, csrfFor, csrfOk, sameOrigin, checkStock, checkDeal, dealSentence, checkDealKey, checkPrices, resolveCustomer, resolveProduct, checkRules, checkPriceEdit, RULE_FIELDS } from './actions.js';
+import { parseForm, csrfFor, csrfOk, sameOrigin, checkStock, checkWarehouse, checkDeal, dealSentence, checkDealKey, checkPrices, resolveCustomer, resolveProduct, checkRules, checkPriceEdit, RULE_FIELDS } from './actions.js';
 import { callSheet, webappUrlOk } from './webapp.js';
 
 const env = process.env;
@@ -23,10 +23,10 @@ const missing = Object.entries({ GOOGLE_CLIENT_ID: cfg.clientId, GOOGLE_CLIENT_S
   ALLOWED_EMAILS: cfg.allowed.length ? 'x' : '', GOOGLE_SERVICE_ACCOUNT_JSON: sa && sa.client_email && sa.private_key ? 'x' : '' }).filter(([, v]) => !v).map(([k]) => k);
 if (!cfg.secret || cfg.secret.length < 32) missing.push('SESSION_SECRET (at least 32 characters)');
 
-const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Log'];
+const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Warehouses', 'Warehouse SKU mapping', 'Log'];
 let cache = { at: 0, data: null, when: '' };
 export function buildAll(tabs, shipTabs) {
-  return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
+  return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), skus: skuReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
 }
 export const testHooks = { setSheetReader: null, setFetch: null };
 async function getData(force) {
@@ -66,6 +66,19 @@ const ACTIONS = {
     if (String(c.expected) === c.qty) return { ok: false, error: 'Nothing to change: the quantity is already ' + c.qty + '.' };
     return { ok: true, sentence: 'Change the stock of ' + it.product + ' (' + it.variant + ', ' + c.sku + ') from ' + c.expected + ' to ' + c.qty + '?', lines: [],
       fields: { sku: c.sku, qty: c.qty, expected: c.expected }, payload: { sku: c.sku, qty: c.qty, expected: c.expected } };
+  } },
+  '/skus/save': { back: '/skus', kind: 'dash.warehouse.set', prepare(f, d) {
+    const it = d.skus.list.find((x) => x.sku === f.sku); if (!it) return { ok: false, error: 'This SKU is not in the Stock tab.' };
+    if (!d.skus.setup) return { ok: false, error: 'The warehouse tabs do not exist yet. In the sheet run the menu "Warehouses: set up the warehouse list and the partner SKU mapping" once.' };
+    const c = checkWarehouse(f, d.skus.own, d.skus.warehouses); if (!c.ok) return c;
+    if (c.warehouse && !it.isBox) return { ok: false, error: 'Only full boxes (SKU ending with -BOX) can ship from another warehouse. ' + it.sku + ' stays in the own warehouse.' };
+    if (c.warehouse === it.warehouse && (!c.warehouse || c.partnerSku === it.partnerSku)) return { ok: false, error: 'Nothing to change: this box already has this warehouse' + (c.warehouse ? ' and partner SKU' : '') + '.' };
+    const lines = [];
+    if (c.warehouse) { lines.push('Partner SKU: ' + c.partnerSku); lines.push('Only whole boxes are sent there; the box size stays the one in the Boxes tab' + (it.kg ? ' (' + it.kg + ' kg)' : '') + '.'); }
+    else lines.push('Repacked items and this box are then shipped from your own warehouse.');
+    return { ok: true, sentence: c.warehouse ? 'Ship ' + it.product + ' (' + it.variant + ', ' + it.sku + ') from ' + c.warehouse + '?' : 'Ship ' + it.product + ' (' + it.variant + ', ' + it.sku + ') from ' + d.skus.own + ' again?', lines,
+      fields: { sku: c.sku, warehouse: c.warehouse || d.skus.own, partnerSku: c.partnerSku, expectedWarehouse: it.warehouse, expectedPartner: it.partnerSku },
+      payload: { sku: c.sku, warehouse: c.warehouse, partnerSku: c.partnerSku, expectedWarehouse: it.warehouse, expectedPartner: it.partnerSku } };
   } },
   '/deals/add': { back: '/deals', kind: 'dash.deal.add', prepare(f, d) {
     const who = resolveCustomer(f.email, d.customers.approved); if (!who.ok) return who;
