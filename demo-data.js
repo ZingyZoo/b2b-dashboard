@@ -8,7 +8,7 @@ export const demoTabs = {
   '4 Stock': [H(6),
     ['FD100', 'Strawberry slices', 'Repacked', 84], ['FD100-BOX', 'Strawberry slices', 'Full box', 18],
     ['FD200', 'Mango pieces', 'Repacked', 40], ['FD200-BOX', 'Mango pieces', 'Full box', 12],
-    ['FD300', 'Apple dices', 'Repacked', 22], ['FD400', 'Tangerine slices', 'Repacked', 0], ['FD500', 'Blueberries', 'Repacked', 40], ['FD500-BOX', 'Blueberries', 'Full box', 6]],
+    ['FD300', 'Apple dices', 'Repacked', 22], ['FD400', 'Tangerine slices', 'Repacked', 0], ['FD500', 'Blueberries', 'Repacked', 40], ['FD500-BOX', 'Blueberries', 'Full box', 6, '', '', '', '', '', '', '', '', 'Partner A']],
   Boxes: [H(11), box('FD100', 'Strawberry slices', '7', '60', '40', '30', 'OK', 'v1'), box('FD200', 'Mango pieces', '9.5', '60', '40', '', 'OK', 'v2'),
     box('FD300', 'Apple dices', '8', '55', '35', '30', 'Ready', ''), box('FD500', 'Blueberries', '6', '50', '30', '30', 'OK', 'v5')],
   Samples: [H(9), smp('FD100', 'Strawberry slices', '10', 'OK', 'v1'), smp('FD200', 'Mango pieces', '10', 'OK', 'v2'), smp('FD300', 'Apple dices', '', 'OK', ''),
@@ -53,3 +53,8 @@ const calc = { FD100: calcRow('FD100', 'S', '17', '18.6', 'OK: TIER 1 ok; TIER 2
   FD500: calcRow('FD500', 'B', '26', '27.6', 'OK: TIER 1 ok; TIER 2 ok; TIER 3 ok (2026-11-27 12:00)', { 7: '45.00' }) };
 demoTabs['Pricing all tiers'] = typedRows.map((r, i) => (i && calc[r[0]] ? calc[r[0]].vals : r));
 demoTabs['Pricing all tiers (formulas)'] = typedRows.map((r, i) => (i && calc[r[0]] ? calc[r[0]].fx : r.map((x) => (x === '' ? '' : x))));
+
+// Warehouses: FD500-BOX ships from Partner A (partner SKU filled), FD200-BOX is set to Partner A but has no partner SKU yet
+demoTabs['4 Stock'][4] = ['FD200-BOX', 'Mango pieces', 'Full box', 12, '', '', '', '', '', '', '', '', 'Partner A'];
+demoTabs['Warehouses'] = [['Warehouse name'], ['Own warehouse'], ['Partner A']];
+demoTabs['Warehouse SKU mapping'] = [['Our SKU', 'Warehouse', 'Partner SKU', 'Status'], ['FD500-BOX', 'Partner A', 'PA-BLUE-6', 'OK'], ['FD200-BOX', 'Partner A', '', 'Partner SKU missing']];

@@ -74,6 +74,39 @@ export function stockReport(tabs) {
     totals: { items: list.length, waiting: list.filter((x) => x.st.state === 'warn').length, notApplied: list.filter((x) => x.st.state === 'bad').length, out: list.filter((x) => x.st.text === 'Out of stock').length } };
 }
 
+// ---------- SKU list: every Shopify SKU with kg per box, quantity and warehouse (tabs 4 Stock column M, Warehouses, Warehouse SKU mapping, Boxes) ----------
+const BOX_END = '-BOX';
+export function skuReport(tabs) {
+  const whTab = tabs['Warehouses'], mapTab = tabs['Warehouse SKU mapping'];
+  const names = [], seen = new Set();
+  rows(whTab).forEach((r) => { const n = txt(r, 0); if (n && !seen.has(n.toLowerCase()) && names.length < 50) { seen.add(n.toLowerCase()); names.push(n); } });
+  const own = names[0] || 'Own warehouse';
+  const kgBy = {};                                             // box size always from the Boxes tab: by the 1 kg SKU and by the box SKU
+  rows(tabs['Boxes']).forEach((r) => { const kg = txt(r, 2); if (txt(r, 0)) kgBy[txt(r, 0)] = kg; if (txt(r, 6)) kgBy[txt(r, 6)] = kg; });
+  const map = {};
+  rows(mapTab).forEach((r) => { if (txt(r, 0)) map[txt(r, 0)] = { partner: txt(r, 2), status: txt(r, 3) }; });
+  const setup = Array.isArray(whTab) && Array.isArray(mapTab);
+  const list = rows(tabs['4 Stock']).filter((r) => txt(r, 0)).map((r) => {
+    const sku = txt(r, 0), isBox = sku.endsWith(BOX_END), raw = txt(r, 12), wh = !raw || raw === own ? '' : raw;
+    const kg = kgBy[sku] || '';
+    const m = map[sku] || { partner: '', status: '' };
+    let st;
+    if (!isBox) st = state('off', 'Repacked: own warehouse');
+    else if (!wh) st = state('ok', 'Own warehouse');
+    else if (!names.includes(wh)) st = state('bad', 'Warehouse is not in the Warehouses tab');
+    else if (/used twice/i.test(m.status)) st = state('bad', 'Partner SKU is used twice');
+    else if (!m.partner || /missing/i.test(m.status)) st = state('warn', 'Partner SKU missing');
+    else if (!kg) st = state('warn', 'Box size not in the Boxes tab');
+    else st = state('ok', 'Ships from the partner');
+    return { sku, product: txt(r, 1), variant: txt(r, 2), qty: txt(r, 3), kg, isBox, warehouse: wh, partnerSku: wh ? m.partner : '', st };
+  });
+  const rank = { bad: 0, warn: 1, ok: 2, off: 3 };
+  list.sort((a, b) => rank[a.st.state] - rank[b.st.state] || a.product.localeCompare(b.product) || a.sku.localeCompare(b.sku));
+  return { list, own, warehouses: names, setup,
+    notes: Array.isArray(tabs['4 Stock']) ? (setup ? [] : ['The warehouse tabs do not exist yet. In the sheet run the menu "B2B Sync > Warehouses: set up the warehouse list and the partner SKU mapping" once.']) : ['The tab "4 Stock" was not found in the sheet.'],
+    totals: { items: list.length, boxes: list.filter((x) => x.isBox).length, external: list.filter((x) => x.warehouse).length, problems: list.filter((x) => x.st.state === 'bad' || x.st.state === 'warn').length } };
+}
+
 // ---------- Shipments (the separate sheet "New shipments"; header row 1, found by the header texts) ----------
 const SH_HEADERS = { order: 'Shopify order', invoice: 'Invoice number', lots: 'Lots from SOS', company: 'Company', city: 'City', country: 'Country', products: 'Products to prepare',
   kg: 'Ordered (kg)', courier: 'Courier', extOn: 'External courier (YES)', ready: 'Ready?', approve: 'APPROVE', status: 'Zaslat status', tracking: 'Tracking number', extTracking: 'External tracking number' };

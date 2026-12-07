@@ -44,7 +44,7 @@ h2{margin:0;font-size:17px}.sec{margin-bottom:20px;overflow:hidden}.sech{display
 .list{margin:0;padding:0 20px 16px;list-style:none;display:flex;flex-direction:column;gap:10px}.list li{border:1px solid #E4E2DC;border-radius:10px;padding:10px 14px;font-size:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.list li .chip{min-width:92px;justify-content:center}.list a{font-weight:600;text-decoration:none}.list a:hover{text-decoration:underline}
 .okmsg{background:#E2F1E7;border:1px solid #BFE0CB;color:#1B6238;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:14px}
 .inl{display:flex;gap:6px;align-items:center;margin:0}.qty,.fld,.sel{min-height:40px;padding:0 10px;border:1px solid #CFCBC1;border-radius:8px;font:inherit;font-size:14px;background:#fff;color:#1B1B1A}
-.qty{width:90px}.fld{width:100%;min-width:90px}.sel{width:100%;min-width:200px}.qty:focus,.fld:focus,.sel:focus{outline:2px solid #1B1B1A;outline-offset:1px}
+.inl .sel{min-width:140px;width:160px}.inl .fld{min-width:100px;width:120px}.qty{width:90px}.fld{width:100%;min-width:90px}.sel{width:100%;min-width:200px}.qty:focus,.fld:focus,.sel:focus{outline:2px solid #1B1B1A;outline-offset:1px}
 .btn.small{min-height:40px;padding:0 12px;font-size:13px;cursor:pointer;font-family:inherit}.btn.plain{border-color:#CFCBC1;color:#9A1212}
 .form{padding:6px 20px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:end}.form label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:#3A3935}.form label span{font-weight:400;color:#5A5852;font-size:12px}
 .form .wide{grid-column:1/-1}.chk{flex-direction:row!important;align-items:center;gap:10px!important;min-height:44px}.chk input{width:20px;height:20px}
@@ -77,10 +77,10 @@ const section = (title, hint, inner) => '<section class="card sec"><div class="s
 const cell = (c) => '<td>' + c + '</td>';
 const stCell = (st) => '<td>' + (st.text || st.state !== 'off' ? chip(st.state, st.text || STATE_LABEL[st.state]) : '') + '</td>';
 
-export const PAGES = [['overview', 'Overview'], ['customers', 'Customers'], ['orders', 'Orders'], ['held', 'Held orders'], ['stock', 'Stock'], ['pricing', 'Pricing'], ['deals', 'Special offers'],
+export const PAGES = [['overview', 'Overview'], ['customers', 'Customers'], ['orders', 'Orders'], ['held', 'Held orders'], ['stock', 'Stock'], ['skus', 'SKU list'], ['pricing', 'Pricing'], ['deals', 'Special offers'],
   ['shipments', 'Shipments'], ['activity', 'Activity log'], ['newproduct', 'Add a product']];
 const TITLES = { overview: ['Overview', 'Everything that needs your attention, from all the sheets.'], customers: ['Customers', 'Pending, approved and not approved customers with their VAT treatment and validity.'],
-  orders: ['Orders', 'The latest invoices.'], held: ['Held orders', 'Orders the invoicing service stopped, and why.'], stock: ['Stock', 'The stock tab of the sheet against what was last applied in Shopify.'],
+  orders: ['Orders', 'The latest invoices.'], held: ['Held orders', 'Orders the invoicing service stopped, and why.'], stock: ['Stock', 'The stock tab of the sheet against what was last applied in Shopify.'], skus: ['SKU list', 'Every Shopify SKU with its box size, quantity and the warehouse that ships it.'],
   pricing: ['Pricing', 'The prices of the 3 tiers per product, calculated from two full box prices and the price rules.'], deals: ['Special offers', 'Special prices, store discounts and free shipping per customer.'],
   shipments: ['Shipments', 'Orders to prepare and ship, split by warehouse.'], activity: ['Activity log', 'The latest entries of the Log tab.'], confirm: ['Please confirm', 'Nothing has been changed yet.'], newproduct: ['Add a product', 'The steps for a new product, and what is still missing for every product.'] };
 
@@ -174,6 +174,23 @@ function bodyStock(d, ctx) {
     section('Stock by item', w ? 'Type a new quantity and press Change. You see a summary first, then it goes into the sheet and into Shopify.' : 'Quantity = the sheet. Last applied = what Shopify had at the last sync. Problems first.',
       table(['Product', 'SKU', 'Quantity (sheet)', 'Last applied', 'Allow at 0', 'Status'].concat(w ? ['Change'] : []), rows));
 }
+function bodySkus(d, ctx) {
+  const r = d.skus, w = !!ctx.canWrite && r.setup;
+  const rows = r.list.map((x) => {
+    let edit = '';
+    if (w && x.isBox) {
+      const opts = r.warehouses.map((n) => '<option value="' + esc(n) + '"' + ((x.warehouse || r.own) === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+      edit = '<form class="inl" method="post" action="/skus/save">' + csrfField(ctx) + hid('sku', x.sku) + hid('expectedWarehouse', x.warehouse) + hid('expectedPartner', x.partnerSku) +
+        '<select class="sel" name="warehouse" aria-label="Warehouse of ' + esc(x.sku) + '">' + opts + '</select><input class="fld" name="partnerSku" value="' + esc(x.partnerSku) + '" maxlength="40" placeholder="Partner SKU" autocomplete="off" aria-label="Partner SKU of ' + esc(x.sku) + '"><button class="btn small" type="submit">Save</button></form>';
+    }
+    return '<tr>' + cell('<b>' + esc(x.product) + '</b><div class="hint">' + esc(x.variant) + '</div>') + cell(esc(x.sku)) + cell(x.kg ? esc(x.kg) + ' kg' : '<span class="hint">-</span>') + cell(esc(x.qty)) +
+      cell(esc(x.warehouse || r.own) + (x.partnerSku ? '<div class="hint">Partner SKU: ' + esc(x.partnerSku) + '</div>' : '')) + stCell(x.st) + (w ? cell(edit) : '') + '</tr>';
+  }).join('');
+  return '<section class="tiles">' + tile('SKUs', r.totals.items) + tile('Full boxes', r.totals.boxes) + tile('Ship from a partner', r.totals.external) + tile('Need attention', r.totals.problems, 'missing partner SKU or box size') + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('All SKUs', w ? 'Choose the warehouse of a full box, type the SKU that warehouse uses, press Save. You see a summary first. Repacked items always ship from your own warehouse.' : 'The box size comes from the Boxes tab, the quantity from the Stock tab. Problems first.',
+      table(['Product', 'SKU', 'Box size', 'Quantity', 'Warehouse', 'Status'].concat(w ? ['Change'] : []), rows));
+}
 function bodyPricing(d, ctx) {
   const r = d.pricing, w = !!ctx.canWrite, R = r.rules;
   const tierCell = (x, i, t) => {
@@ -261,7 +278,7 @@ export function renderPage(name, ctx) {
   const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open };
   const nav = PAGES.map(([k, l]) => '<a class="nav' + (k === navOn ? ' on' : '') + '" href="' + href(k) + '"><span>' + esc(l) + '</span>' + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('');
   const notes = (name === 'newproduct' ? data.completeness.notes : []).map((n) => '<div class="note">' + esc(n) + '</div>').join('');
-  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
+  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), skus: () => bodySkus(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
     (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css?v=' + CSS_VERSION + '">') + '</head><body><div class="shell">' +
     '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>' + (ctx.canWrite ? 'Dashboard' : 'Dashboard, read only') + '</span></div>' + (ctx.why ? '<div class="why">' + esc(ctx.why) + '</div>' : '') + nav +

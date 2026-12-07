@@ -125,6 +125,37 @@ test('a refusal from the sheet is shown, not hidden', async () => {
   const r = await post('/stock/save', { sku: 'FD100', qty: '90', expected: '84', confirm: '1' });
   assert.equal(r.status, 303); const page = await flashOf(r); assert.match(page, /is 80 now/); assert.match(page, /class="note"/);
 });
+test('SKU list: page, security, summary first, then the sheet', async () => {
+  const boss = await (await get('/skus')).text(), viewer = await (await get('/skus', 'viewer@example.test')).text();
+  assert.match(boss, /action="\/skus\/save"/); assert.match(boss, /PA-BLUE-6/); assert.match(boss, /Partner SKU missing/); assert.match(boss, /9\.5 kg/);
+  assert.doesNotMatch(viewer, /\/skus\/save/); assert.match(viewer, /read only/);
+  // only full boxes have a form
+  assert.equal((boss.match(/action="\/skus\/save"/g) || []).length, 3);
+  assert.equal((await get('/skus/save')).status, 404);
+  const f = { sku: 'FD100-BOX', warehouse: 'Partner A', partnerSku: 'PA-STRAW-7', expectedWarehouse: '', expectedPartner: '' };
+  calls = [];
+  assert.equal((await post('/skus/save', f, { csrf: false })).status, 403);
+  assert.equal((await post('/skus/save', f, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await post('/skus/save', f, { email: 'viewer@example.test' })).status, 403);
+  assert.equal(calls.length, 0);
+  // refused before the sheet: a repacked SKU, an unknown warehouse, a missing or bad partner SKU, no change, an unknown SKU
+  for (const bad of [{ ...f, sku: 'FD100' }, { ...f, warehouse: 'Evil Ltd' }, { ...f, partnerSku: '' }, { ...f, partnerSku: '<b>x</b>' }, { ...f, warehouse: 'Own warehouse' }, { ...f, sku: 'NOPE-BOX' }]) {
+    const r = await post('/skus/save', bad); assert.equal(r.status, 303); assert.match(r.headers.get('set-cookie'), /fl=/);
+  }
+  assert.equal(calls.length, 0);
+  // the summary, then the call to the sheet
+  reply = { ok: true, message: 'FD100-BOX now ships from Partner A, partner SKU "PA-STRAW-7". Mapping status: OK.' };
+  const s1 = await post('/skus/save', f); assert.equal(s1.status, 200); const html = await s1.text();
+  assert.match(html, /from Partner A\?/); assert.match(html, /name="confirm" value="1"/); assert.equal(calls.length, 0);
+  const s2 = await post('/skus/save', { ...f, confirm: '1' });
+  assert.equal(s2.status, 303); assert.equal(s2.headers.get('location'), '/skus'); assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].body, { sku: 'FD100-BOX', warehouse: 'Partner A', partnerSku: 'PA-STRAW-7', expectedWarehouse: '', expectedPartner: '', kind: 'dash.warehouse.set', token: 't'.repeat(40), by: 'boss@example.test' });
+  assert.match(await flashOf(s2), /Mapping status: OK/);
+  // back to the own warehouse sends an empty warehouse
+  calls = [];
+  const s3 = await post('/skus/save', { sku: 'FD500-BOX', warehouse: 'Own warehouse', partnerSku: 'PA-BLUE-6', expectedWarehouse: 'Partner A', expectedPartner: 'PA-BLUE-6', confirm: '1' });
+  assert.equal(s3.status, 303); assert.equal(calls.length, 1); assert.equal(calls[0].body.warehouse, ''); assert.equal(calls[0].body.partnerSku, '');
+});
 test('special offers: add free shipping, add a price, refuse a customer who is not approved, remove', async () => {
   calls = []; reply = { ok: true, message: 'OK: active' };
   const ship = { email: 'a1@example.test', shipping: 'yes', from: '2026-12-01', until: '2026-12-31' };
