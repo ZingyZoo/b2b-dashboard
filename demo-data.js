@@ -23,7 +23,7 @@ export const demoTabs = {
   '1 Pending approval': [H(19), ['n1@example.test', 'Example Foods GmbH', 'A', 'B', 'DE123456789', 'valid', 'Reverse charge', 'pending', 'TIER 2'], ['n2@example.test', 'Muster Snacks s.r.o.', 'A', 'B', 'SK2020202020', 'valid', '19% VAT', 'pending', '']],
   '2 Approved customers': [H(19),
     ['a1@example.test', 'Campione Dolci S.r.l.', 'A', 'B', 'IT01234567890', 'valid', 'Reverse charge', 'approved', 'TIER 1', '', 't', 'OK: ready to order', 'id', 'approved', 'TIER 1', 'm', '', 'OK', 'Approval e-mail sent'],
-    ['a2@example.test', 'Exemple Bakery SARL', 'A', 'B', 'FR12345678901', 'valid', 'Reverse charge', 'approved', 'TIER 3', '', 't', 'Error: not in a market', 'id', 'approved', '', 'm', '', 'Differs from VIES', 'E-mail NOT sent: Customer account already enabled']],
+    ['a2@example.test', 'Exemple Bakery SARL', 'A', 'B', 'FR12345678901', 'valid', 'Reverse charge', 'approved', 'TIER 3', '', 't', 'Error: not in a market', 'id', 'approved', '', 'm', '', 'Differs from VIES', 'E-mail NOT sent: Shopify error 503']],
   'Blocked customers': [H(19)],
   'Held orders': [H(6), ['2026-11-25 10:02', '#1028', 'Refund recorded on the order; totals differ', 'DE123456789', '169.00', 'OPEN'], ['2026-11-20 09:00', '#1019', 'Missing VIES tag', 'FR12345678901', '88.00', 'DONE']],
   'Invoice log': [H(9), ['2026-11-24 12:00', '#1031', 'production', 'DE123456789 Example Foods GmbH', '2', '312.00', '2026-11-24', '2026-120', 'q1'], ['2026-11-26 09:10', '#1034', 'production', 'IT01234567890 Campione Dolci S.r.l.', '1', '140.00', '2026-11-26', '2026-121', 'q2']],

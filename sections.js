@@ -13,8 +13,21 @@ function viesState(t) {
   if (/valid|ok/i.test(t)) return state('ok', t);
   return state('warn', t);
 }
+// The result of the sheet's setup check. READY TO ORDER = the customer can order: green when nothing else follows, yellow when notes follow after a "|"
+// (the old note "E-mail NOT sent: Customer account already enabled" is only information). A READY line is never red. WAITING is yellow, NOT READY red.
+function setupState(t) {
+  const s = String(t || '').trim();
+  if (!s) return state('off', '');
+  if (/^READY TO ORDER/i.test(s)) {
+    const notes = s.split('|').slice(1).map((x) => x.trim()).filter((x) => x && !/^E-mail NOT sent: Customer account already enabled/i.test(x));
+    return state(notes.length ? 'warn' : 'ok', s);
+  }
+  if (/^NOT READY/i.test(s)) return state('bad', s);
+  return statusState(s);
+}
 function mailState(t) {
   if (!t) return state('off', '');
+  if (/already (active|enabled)/i.test(t)) return state('ok', t);       // the customer activated his account earlier: he can log in, no e-mail is needed
   if (/not sent|fail|error|already enabled/i.test(t)) return state('warn', t);
   if (/pending/i.test(t)) return state('warn', t);
   if (/sent/i.test(t)) return state('ok', t);
@@ -24,7 +37,7 @@ export function customersReport(tabs) {
   const map = (t) => rows(t).filter((r) => txt(r, 0)).map((r) => ({
     contact: (txt(r, 2) + ' ' + txt(r, 3)).trim(), email: txt(r, 0), market: txt(r, 15), viesName: txt(r, 16), note: txt(r, 9), synced: txt(r, 10),
     company: txt(r, 1), vat: txt(r, 4), vies: viesState(txt(r, 5)), treatment: txt(r, 6), status: txt(r, 7) || 'pending', tier: txt(r, 8),
-    setup: txt(r, 11) ? statusState(txt(r, 11)) : state('off', ''), mail: mailState(txt(r, 18)), nameCheck: txt(r, 17) ? statusState(txt(r, 17)) : state('off', ''),
+    setup: txt(r, 11) ? setupState(txt(r, 11)) : state('off', ''), mail: mailState(txt(r, 18)), nameCheck: txt(r, 17) ? statusState(txt(r, 17)) : state('off', ''),
   }));
   const pending = map(tabs['1 Pending approval']).filter((c) => !/^approved$/i.test(c.status));
   const approved = map(tabs['2 Approved customers']);

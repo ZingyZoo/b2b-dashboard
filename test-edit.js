@@ -262,3 +262,17 @@ test('a slow sheet is reported, not hidden', async () => {
   const { callSheet } = await import('./webapp.js');
   await assert.rejects(() => callSheet({ webappUrl: process.env.SHEET_WEBAPP_URL, dashToken: 't' }, 'k', {}, 'a', async () => { const e = new Error('x'); e.name = 'TimeoutError'; throw e; }), /may still be working/);
 });
+
+test('customers: READY TO ORDER is green, notes make it yellow, the old "already enabled" mail note is only information', async () => {
+  const { customersReport } = await import('./sections.js');
+  const mk = (res, mail) => ({ '1 Pending approval': [], 'Blocked customers': [], '2 Approved customers': [new Array(19).fill('h'), ['a@x.test', 'Co', 'A', 'B', 'DE1', 'valid', 'reverse charge 0%', 'approved', 'TIER 2', '', '', res, '', '', '', 'TIER 2', '', '', mail]] });
+  const st = (res, mail) => customersReport(mk(res, mail)).approved[0];
+  assert.equal(st('READY TO ORDER: checked role, TIER 2 market, addresses, checkout, tax, price FD926 = 54.8', 'sent 2026-12-01 20:26 (sk)').setup.state, 'ok');
+  assert.equal(st('READY TO ORDER: checked a | E-mail NOT sent: Customer account already enabled', 'pending').setup.state, 'ok');
+  assert.equal(st('READY TO ORDER: checked a | no phone on the shipping address', '').setup.state, 'warn');
+  assert.equal(st('READY TO ORDER: checked a | E-mail NOT sent: Shopify error 503 failed', '').setup.state, 'warn');
+  assert.equal(st('WAITING: the prices are still being updated', '').setup.state, 'warn');
+  assert.equal(st('NOT READY TO ORDER: price check', '').setup.state, 'bad');
+  assert.equal(st('READY TO ORDER: x', 'not sent (the account was already active) 2026-12-05 07:50').mail.state, 'ok');
+  assert.equal(st('READY TO ORDER: x', 'not sent (switched off)').mail.state, 'warn');
+});
