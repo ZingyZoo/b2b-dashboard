@@ -29,6 +29,8 @@ export const demoTabs = {
   'Invoice log': [H(9), ['2026-11-24 12:00', '#1031', 'production', 'DE123456789 Example Foods GmbH', '2', '312.00', '2026-11-24', '2026-120', 'q1'], ['2026-11-26 09:10', '#1034', 'production', 'IT01234567890 Campione Dolci S.r.l.', '1', '140.00', '2026-11-26', '2026-121', 'q2']],
 };
 demoTabs['Special deals'] = [H(13), ['a1@example.test', 'FD100', '15.5', '', '', '2026-12-01', '2026-12-31', 7, 'TIER 1', '', '', '', 'OK: active until 2026-12-31'], ['a2@example.test', '', '', '', 'FREE SHIPPING', '2026-11-27', '2026-12-31', '', '', '', '', '', 'OK: active until 2026-12-31'], ['n1@example.test', '', '', '', '10', '', '', '', '', '', '', '', 'Ready: push it.']];
+demoTabs['Special deals'].push(['a2@example.test', 'FD200', '', '', 'SOLD OUT', '', '', '', '', '', '', '', 'OK: SOLD OUT for this customer (2026-12-08 10:00)']);
+demoTabs['Product groups'] = [['Group name', 'SKUs'], ['Premium fruit', 'FD100, FD200, FD500'], ['Empty group', '']];
 demoTabs['Log'] = [['Time', 'Level', 'Message'], ['2026-11-27 20:50', 'INFO', 'Stock sync: 3 added, 2 pushed'], ['2026-11-27 20:40', 'ERROR', 'Approval e-mail not sent: Customer account already enabled'], ['2026-11-27 19:00', 'INFO', 'Special deals pushed: 2 lines']];
 export const demoShipTabs = {
   'New shipments': [['Shopify order', 'Invoice number', 'Lots from SOS', 'Lots override', 'Company', 'First name', 'Last name', 'Phone (+country code)', 'E-mail', 'Street', 'ZIP', 'City', 'Country', 'Products to prepare', 'Ordered (kg)', 'Parcel weight (kg)', 'Length (cm)', 'Width (cm)', 'Height (cm)', 'Parcels', 'Courier', 'External courier (YES)', 'External carrier', 'External tracking number', 'Ready?', 'APPROVE', 'Zaslat status', 'Tracking number', 'Tracking link', 'Notes'],

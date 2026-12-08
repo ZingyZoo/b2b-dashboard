@@ -56,13 +56,22 @@ export function checkDeal(f) {
   const d = { email: (f.email || '').toLowerCase(), sku: f.sku || '', perKg: f.perKg || '', packKg: f.packKg || '', store: '', from: f.from || '', until: f.until || '' };
   if (!emailOk(d.email)) return { ok: false, error: 'Choose the customer.' };
   const pc = (f.store || '').replace(',', '.');
-  if (f.shipping === 'yes') d.store = 'FREE SHIPPING';
+  if (f.soldout === 'yes' && f.hidden === 'yes') return { ok: false, error: 'Choose either SOLD OUT or HIDDEN, not both.' };
+  if (/^group:/i.test(d.sku) && f.soldout !== 'yes' && f.hidden !== 'yes') return { ok: false, error: 'A group can only be used with SOLD OUT or HIDDEN.' };
+  if (f.soldout === 'yes' || f.hidden === 'yes') {                // SOLD OUT or HIDDEN: the customer cannot buy this product (or group). A product, no prices, nothing else.
+    const word = f.hidden === 'yes' ? 'HIDDEN' : 'SOLD OUT';
+    if (f.shipping === 'yes' || pc !== '') return { ok: false, error: word + ' is a line of its own: leave the store discount and free shipping empty.' };
+    if (!d.sku) return { ok: false, error: 'Choose the product or the group.' };
+    if (d.perKg || d.packKg) return { ok: false, error: 'A ' + word + ' line has no prices: leave them empty.' };
+    d.store = word;
+  } else if (f.shipping === 'yes') d.store = 'FREE SHIPPING';
   else if (pc !== '') {
     const n = parseFloat(pc);
     if (!/^\d{1,2}(\.\d{1,2})?$/.test(pc) || !(n > 0 && n <= 90)) return { ok: false, error: 'The store discount must be a percentage between 0.01 and 90 with at most 2 decimals, for example 10.' };
     d.store = String(n);
   }
-  if (d.store) {
+  if (d.store === 'SOLD OUT' || d.store === 'HIDDEN') { /* checked above */ }
+  else if (d.store) {
     if (f.shipping === 'yes' && pc !== '') return { ok: false, error: 'Choose either free shipping or a store discount, not both.' };
     if (d.sku || d.perKg || d.packKg) return { ok: false, error: 'A store discount or free shipping is a line of its own: leave the product and the prices empty.' };
   } else {
@@ -78,6 +87,7 @@ export function checkDeal(f) {
 export function dealSentence(d, label) {
   const who = label || d.email;
   const when = (d.from ? ' from ' + d.from : '') + (d.until ? ' until ' + d.until : '');
+  if (d.store === 'SOLD OUT' || d.store === 'HIDDEN') return who + ' can no longer buy ' + (/^group:/i.test(d.sku) ? 'the group ' + d.sku.replace(/^group:\s*/i, '') + (d.count ? ' (' + d.count + ' products)' : '') : d.sku) + (d.store === 'HIDDEN' ? ' (the products are not shown to this customer at all)' : ' (shown as SOLD OUT)') + when + '.';
   if (d.store === 'FREE SHIPPING') return who + ' gets FREE SHIPPING' + when + '.';
   if (d.store) return who + ' gets ' + d.store + ' % off the whole order' + when + '.';
   const parts = [];

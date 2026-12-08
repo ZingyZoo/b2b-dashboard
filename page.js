@@ -137,19 +137,22 @@ function bodyDeals(d, ctx) {
     (w ? cell('<form class="inl" method="post" action="/deals/remove">' + csrfField(ctx) + hid('email', x.email) + hid('sku', x.sku) + hid('perKg', x.perKg) + hid('packKg', x.packKg) + hid('store', x.store) + '<button class="btn small plain" type="submit">Remove</button></form>') : '') + '</tr>').join('');
   const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
   const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '" label="' + esc(p.product) + '"></option>').join('');
-  const add = w ? section('Add a special offer', 'Choose one kind: a special price for a product, a store discount, or free shipping.',
+  const grp = r.groups.map((g) => '<option value="GROUP: ' + esc(g.name) + '" label="Group of ' + g.count + ' products"></option>').join('');
+  const add = w ? section('Add a special offer', 'Choose one kind: a special price for a product, a store discount, free shipping, or SOLD OUT / HIDDEN for a product or a group of products.',
     '<form class="form" method="post" action="/deals/add">' + csrfField(ctx) +
     '<label class="wide">Customer (approved customers only)<span>Start typing the e-mail address or the company name, then pick from the list</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione or a1@example.com"><datalist id="custlist">' + cust + '</datalist></label>' +
-    '<label>Product<span>for a special price: type the SKU or the name</span><input class="fld" name="sku" list="prodlist" autocomplete="off" maxlength="120" placeholder="empty = no product"><datalist id="prodlist">' + prods + '</datalist></label>' +
+    '<label>Product<span>type the SKU or the name' + (r.groups.length ? '; for SOLD OUT / HIDDEN you can also pick a group (GROUP: ...)' : '') + '</span><input class="fld" name="sku" list="prodlist" autocomplete="off" maxlength="120" placeholder="empty = no product"><datalist id="prodlist">' + prods + grp + '</datalist></label>' +
     '<label>Full box, price per kg<input class="fld" name="perKg" inputmode="decimal" maxlength="9" placeholder="e.g. 17.50"></label>' +
     '<label>Repacked, price per kg<input class="fld" name="packKg" inputmode="decimal" maxlength="9" placeholder="e.g. 21.00"></label>' +
     '<label>Store discount, %<span>whole order, no product</span><input class="fld" name="store" inputmode="decimal" maxlength="5" placeholder="e.g. 10"></label>' +
     '<label class="chk"><input type="checkbox" name="shipping" value="yes">Free shipping (no product, no prices)</label>' +
+    '<label class="chk"><input type="checkbox" name="soldout" value="yes">SOLD OUT: this customer sees the product (or group) chosen above as sold out and cannot buy it (no prices)</label>' +
+    '<label class="chk"><input type="checkbox" name="hidden" value="yes">HIDDEN: the product (or group) is not shown to this customer at all (no prices)</label>' +
     '<label>Valid from<span>empty = today</span><input class="fld" type="date" name="from"></label><label>Valid until<span>empty = no end</span><input class="fld" type="date" name="until"></label>' +
     '<div class="wide"><button class="btn red small" type="submit">Review the offer</button></div></form>') : '';
   return '<section class="tiles">' + tile('Lines', r.totals.lines) + tile('Active', r.totals.active) + tile('Expired', r.totals.expired) + tile('Errors', r.totals.problems) + '</section>' +
     r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + add +
-    section('Special offers per customer', w ? 'Remove asks for confirmation first.' : 'Special prices, store discounts and free shipping', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'].concat(w ? ['Remove'] : []), rows, 'No special offers.'));
+    section('Special offers per customer', w ? 'Remove asks for confirmation first.' : 'Special prices, store discounts, free shipping and SOLD OUT products', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'].concat(w ? ['Remove'] : []), rows, 'No special offers.'));
 }
 function bodyActivity(d) {
   const r = d.activity, rows = r.list.map((x) => '<tr>' + cell(esc(x.time)) + cell(chip(x.st, x.level || 'info')) + cell(esc(x.msg)) + '</tr>').join('');

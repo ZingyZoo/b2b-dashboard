@@ -23,7 +23,7 @@ const missing = Object.entries({ GOOGLE_CLIENT_ID: cfg.clientId, GOOGLE_CLIENT_S
   ALLOWED_EMAILS: cfg.allowed.length ? 'x' : '', GOOGLE_SERVICE_ACCOUNT_JSON: sa && sa.client_email && sa.private_key ? 'x' : '' }).filter(([, v]) => !v).map(([k]) => k);
 if (!cfg.secret || cfg.secret.length < 32) missing.push('SESSION_SECRET (at least 32 characters)');
 
-const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Warehouses', 'Warehouse SKU mapping', 'Log'];
+const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Product groups', 'Warehouses', 'Warehouse SKU mapping', 'Log'];
 let cache = { at: 0, data: null, when: '' };
 export function buildAll(tabs, shipTabs) {
   return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), skus: skuReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
@@ -83,18 +83,26 @@ const ACTIONS = {
   '/deals/add': { back: '/deals', kind: 'dash.deal.add', prepare(f, d) {
     const who = resolveCustomer(f.email, d.customers.approved); if (!who.ok) return who;
     let sku = '';
-    if (f.sku) { const pr = resolveProduct(f.sku, d.pricing.list); if (!pr.ok) return pr; sku = pr.sku; }
+    let count = 0;
+    if (/^group:/i.test(f.sku || '')) {                          // a group of products (tab Product groups): only for SOLD OUT or HIDDEN
+      const g = d.deals.groups.find((x) => x.name.toLowerCase() === f.sku.replace(/^group:\s*/i, '').trim().toLowerCase());
+      if (!g) return { ok: false, error: 'This group is not in the tab Product groups.' };
+      if (!g.count) return { ok: false, error: 'The group has no SKUs yet.' };
+      sku = 'GROUP: ' + g.name; count = g.count;
+    } else if (f.sku) { const pr = resolveProduct(f.sku, d.pricing.list); if (!pr.ok) return pr; sku = pr.sku; }
     const c = checkDeal({ ...f, email: who.email, sku }); if (!c.ok) return c;
+    c.deal.count = count;
     const cu = { company: who.company };
     const sentence = dealSentence(c.deal, cu.company + ' (' + c.deal.email + ')');
-    return { ok: true, sentence: sentence.replace(/\.$/, '') + '?', lines: [], fields: { email: c.deal.email, sku: c.deal.sku, perKg: c.deal.perKg, packKg: c.deal.packKg, store: c.deal.store === 'FREE SHIPPING' ? '' : c.deal.store, shipping: c.deal.store === 'FREE SHIPPING' ? 'yes' : '', from: c.deal.from, until: c.deal.until },
-      payload: { ...c.deal } };
+    const { count: _count, ...dealOut } = c.deal;
+    return { ok: true, sentence: sentence.replace(/\.$/, '') + '?', lines: [], fields: { email: c.deal.email, sku: c.deal.sku, perKg: c.deal.perKg, packKg: c.deal.packKg, store: ['FREE SHIPPING', 'SOLD OUT', 'HIDDEN'].includes(c.deal.store) ? '' : c.deal.store, soldout: c.deal.store === 'SOLD OUT' ? 'yes' : '', hidden: c.deal.store === 'HIDDEN' ? 'yes' : '', shipping: c.deal.store === 'FREE SHIPPING' ? 'yes' : '', from: c.deal.from, until: c.deal.until },
+      payload: { ...dealOut } };
   } },
   '/deals/remove': { back: '/deals', kind: 'dash.deal.remove', prepare(f, d) {
     const c = checkDealKey(f); if (!c.ok) return c;
     const line = d.deals.list.find((x) => x.email.toLowerCase() === c.deal.email && x.sku === c.deal.sku && x.perKg === c.deal.perKg && x.packKg === c.deal.packKg && x.store === c.deal.store);
     if (!line) return { ok: false, error: 'The line was not found. Reload the page.' };
-    return { ok: true, sentence: 'Remove this offer: ' + line.email + ', ' + line.kind + (line.sku ? ', ' + line.sku : '') + '?', lines: ['It also stops working in Shopify.'],
+    return { ok: true, sentence: 'Remove this offer: ' + line.email + ', ' + line.kind + (line.sku ? ', ' + line.sku : '') + '?', lines: [/^(sold[\s_-]*out|hidden)$/i.test(line.store) ? 'The customer can buy this product again.' : 'It also stops working in Shopify.'],
       fields: { email: c.deal.email, sku: c.deal.sku, perKg: c.deal.perKg, packKg: c.deal.packKg, store: c.deal.store }, payload: { ...c.deal } };
   } },
   '/pricing/save': { back: '/pricing', kind: 'dash.price.set', prepare(f, d) {

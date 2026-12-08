@@ -160,10 +160,11 @@ export function dealsReport(tabs) {
   const t = tabs['Special deals'];
   const list = rows(t).filter((r) => txt(r, 0)).map((r) => {
     const store = txt(r, 4), sku = txt(r, 1);
-    const kind = /^free[\s_-]*shipping$/i.test(store) ? 'Free shipping' : store ? 'Store discount ' + store + ' %' : (txt(r, 2) && txt(r, 3)) ? 'Special price: box and repacked' : txt(r, 3) ? 'Special price: repacked' : 'Special price: full box';
+    const kind = /^sold[\s_-]*out$/i.test(store) ? 'SOLD OUT' : /^hidden$/i.test(store) ? 'HIDDEN' : /^free[\s_-]*shipping$/i.test(store) ? 'Free shipping' : store ? 'Store discount ' + store + ' %' : (txt(r, 2) && txt(r, 3)) ? 'Special price: box and repacked' : txt(r, 3) ? 'Special price: repacked' : 'Special price: full box';
     return { email: txt(r, 0), kind, store, sku, perKg: txt(r, 2), packKg: txt(r, 3), from: txt(r, 5), until: txt(r, 6), st: statusState(txt(r, 12)) };
   });
-  return { list, notes: Array.isArray(t) ? [] : ['The tab "Special deals" does not exist yet.'],
+  const groups = rows(tabs['Product groups']).filter((r) => txt(r, 0)).map((r) => ({ name: txt(r, 0), count: new Set(txt(r, 1).split(/[,;\s]+/).filter(Boolean)).size }));
+  return { list, groups, notes: Array.isArray(t) ? [] : ['The tab "Special deals" does not exist yet.'],
     totals: { lines: list.length, active: list.filter((x) => x.st.state === 'ok').length, problems: list.filter((x) => x.st.state === 'bad').length, expired: list.filter((x) => /expired/i.test(x.st.text)).length } };
 }
 
