@@ -74,6 +74,20 @@ export function stockReport(tabs) {
     totals: { items: list.length, waiting: list.filter((x) => x.st.state === 'warn').length, notApplied: list.filter((x) => x.st.state === 'bad').length, out: list.filter((x) => x.st.text === 'Out of stock').length } };
 }
 
+// ---------- Mapping: Shopify SKU -> QuickBooks item (tab QBO mapping, read only) ----------
+export function mappingReport(tabs) {
+  const t = tabs['QBO mapping'];
+  const list = rows(t).filter((r) => txt(r, 0)).map((r) => {
+    const status = txt(r, 5), item = txt(r, 2);
+    const st = !item ? state('warn', status || 'QuickBooks item name missing') : /^ok/i.test(status) ? state('ok', status) : /^(new|missing|not|error|check)/i.test(status) ? state('warn', status) : state('ok', status || 'OK');
+    return { sku: txt(r, 0), product: txt(r, 1), item, qboSku: txt(r, 3), multiplier: txt(r, 4), note: txt(r, 6), st };
+  });
+  const rank = { bad: 0, warn: 1, ok: 2, off: 3 };
+  list.sort((a, b) => rank[a.st.state] - rank[b.st.state] || a.sku.localeCompare(b.sku));
+  return { list, notes: Array.isArray(t) ? [] : ['The tab "QBO mapping" was not found in the sheet.'],
+    totals: { skus: list.length, ok: list.filter((x) => x.st.state === 'ok').length, open: list.filter((x) => x.st.state !== 'ok').length } };
+}
+
 // ---------- SKU list: every Shopify SKU with kg per box, quantity and warehouse (tabs 4 Stock column M, Warehouses, Warehouse SKU mapping, Boxes) ----------
 const BOX_END = '-BOX';
 export function skuReport(tabs) {
@@ -163,9 +177,15 @@ export function dealsReport(tabs) {
     const kind = /^sold[\s_-]*out$/i.test(store) ? 'SOLD OUT' : /^hidden$/i.test(store) ? 'HIDDEN' : /^free[\s_-]*shipping$/i.test(store) ? 'Free shipping' : store ? 'Store discount ' + store + ' %' : (txt(r, 2) && txt(r, 3)) ? 'Special price: box and repacked' : txt(r, 3) ? 'Special price: repacked' : 'Special price: full box';
     return { email: txt(r, 0), kind, store, sku, perKg: txt(r, 2), packKg: txt(r, 3), from: txt(r, 5), until: txt(r, 6), st: statusState(txt(r, 12)) };
   });
-  const groups = rows(tabs['Product groups']).filter((r) => txt(r, 0)).map((r) => ({ name: txt(r, 0), count: new Set(txt(r, 1).split(/[,;\s]+/).filter(Boolean)).size }));
-  return { list, groups, notes: Array.isArray(t) ? [] : ['The tab "Special deals" does not exist yet.'],
-    totals: { lines: list.length, active: list.filter((x) => x.st.state === 'ok').length, problems: list.filter((x) => x.st.state === 'bad').length, expired: list.filter((x) => /expired/i.test(x.st.text)).length } };
+  const groups = rows(tabs['Product groups']).filter((r) => txt(r, 0)).map((r) => ({ name: txt(r, 0), count: new Set(txt(r, 1).split(/[,;\s]+/).filter(Boolean)).size, skus: txt(r, 1) }));
+  // SOLD OUT / HIDDEN lines have their own page (Blocked products); the prices, store discounts and free shipping stay here
+  const isBlock = (x) => x.kind === 'SOLD OUT' || x.kind === 'HIDDEN';
+  const blocked = list.filter(isBlock).map((x) => ({ ...x, group: /^group:/i.test(x.sku) ? x.sku.replace(/^group:\s*/i, '') : '' }));
+  blocked.forEach((x) => { const g = x.group && groups.find((y) => y.name.toLowerCase() === x.group.toLowerCase()); x.count = g ? g.count : (x.group ? 0 : 1); });
+  const offers = list.filter((x) => !isBlock(x));
+  const tot = (l) => ({ lines: l.length, active: l.filter((x) => x.st.state === 'ok').length, problems: l.filter((x) => x.st.state === 'bad').length, expired: l.filter((x) => /expired/i.test(x.st.text)).length });
+  return { list: offers, blocked, groups, notes: Array.isArray(t) ? [] : ['The tab "Special deals" does not exist yet.'],
+    totals: tot(offers), blockedTotals: { ...tot(blocked), customers: new Set(blocked.map((x) => x.email.toLowerCase())).size, hidden: blocked.filter((x) => x.kind === 'HIDDEN').length } };
 }
 
 // ---------- Activity log (tab Log: Time, Level, Message) ----------

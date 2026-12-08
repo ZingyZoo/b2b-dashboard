@@ -26,6 +26,8 @@ const SEARCH = {
   skus: [['skus', 'list']],
   pricing: [['pricing', 'list']],
   deals: [['deals', 'list']],
+  blocked: [['deals', 'blocked']],
+  mapping: [['mapping', 'list']],
 };
 export const isSearchable = (page) => page in SEARCH;
 

@@ -11,6 +11,7 @@ a{color:inherit}.shell{display:flex;flex-wrap:wrap;min-height:100vh}
 .side{flex:1 1 230px;max-width:250px;min-width:210px;box-sizing:border-box;padding:26px 16px;border-right:1px solid #E4E2DC;display:flex;flex-direction:column;gap:4px}
 .brand{padding:0 12px 18px;font-size:17px;font-weight:700;letter-spacing:-.01em}.brand span{display:block;font-size:12px;font-weight:500;color:#5A5852;margin-top:2px}
 .nav{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:500;color:#3A3935;text-decoration:none}
+.navh{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8A877F;padding:14px 14px 4px}.navh:first-of-type{padding-top:4px}
 .nav:hover{background:#EAE8E2}.nav.on{background:#fff;color:#1B1B1A;font-weight:600;box-shadow:0 0 0 1px #E4E2DC}
 .nav b{font-size:12px;background:#BC1919;color:#fff;border-radius:999px;padding:1px 8px;font-weight:600}
 .side .who{margin-top:auto;padding:16px 12px 0;font-size:12px;color:#5A5852;line-height:1.5;word-break:break-all}.side .who a{display:inline-block;margin-top:6px;font-weight:600}
@@ -77,11 +78,18 @@ const section = (title, hint, inner) => '<section class="card sec"><div class="s
 const cell = (c) => '<td>' + c + '</td>';
 const stCell = (st) => '<td>' + (st.text || st.state !== 'off' ? chip(st.state, st.text || STATE_LABEL[st.state]) : '') + '</td>';
 
-export const PAGES = [['overview', 'Overview'], ['customers', 'Customers'], ['orders', 'Orders'], ['held', 'Held orders'], ['stock', 'Stock'], ['skus', 'SKU list'], ['pricing', 'Pricing'], ['deals', 'Special offers'],
-  ['shipments', 'Shipments'], ['activity', 'Activity log'], ['newproduct', 'Add a product']];
+// The menu, grouped by what you want to do. PAGES is the flat list of the same pages (used for the addresses).
+const NAV = [
+  ['Daily', [['overview', 'Overview'], ['customers', 'Customers'], ['orders', 'Orders'], ['held', 'Held orders'], ['shipments', 'Shipments']]],
+  ['Products', [['pricing', 'Pricing (all tiers)'], ['stock', 'Stock'], ['skus', 'SKU list'], ['mapping', 'Mapping'], ['newproduct', 'Add a product']]],
+  ['Customer rules', [['deals', 'Special offers'], ['blocked', 'Blocked products']]],
+  ['System', [['activity', 'Activity log']]],
+];
+export const PAGES = NAV.flatMap((g) => g[1]);
 const TITLES = { overview: ['Overview', 'Everything that needs your attention, from all the sheets.'], customers: ['Customers', 'Pending, approved and not approved customers with their VAT treatment and validity.'],
   orders: ['Orders', 'The latest invoices.'], held: ['Held orders', 'Orders the invoicing service stopped, and why.'], stock: ['Stock', 'The stock tab of the sheet against what was last applied in Shopify.'], skus: ['SKU list', 'Every Shopify SKU with its box size, quantity and the warehouse that ships it.'],
   pricing: ['Pricing', 'The prices of the 3 tiers per product, calculated from two full box prices and the price rules.'], deals: ['Special offers', 'Special prices, store discounts and free shipping per customer.'],
+  blocked: ['Blocked products', 'Products that one customer cannot buy: shown as SOLD OUT, or not shown at all (HIDDEN). One product or a whole group.'], mapping: ['Mapping (QuickBooks)', 'Which QuickBooks item every Shopify SKU is booked on. You edit the names in the sheet, tab QBO mapping.'],
   shipments: ['Shipments', 'Orders to prepare and ship, split by warehouse.'], activity: ['Activity log', 'The latest entries of the Log tab.'], confirm: ['Please confirm', 'Nothing has been changed yet.'], newproduct: ['Add a product', 'The steps for a new product, and what is still missing for every product.'] };
 
 function bodyProducts(d, show) {
@@ -137,22 +145,46 @@ function bodyDeals(d, ctx) {
     (w ? cell('<form class="inl" method="post" action="/deals/remove">' + csrfField(ctx) + hid('email', x.email) + hid('sku', x.sku) + hid('perKg', x.perKg) + hid('packKg', x.packKg) + hid('store', x.store) + '<button class="btn small plain" type="submit">Remove</button></form>') : '') + '</tr>').join('');
   const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
   const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '" label="' + esc(p.product) + '"></option>').join('');
-  const grp = r.groups.map((g) => '<option value="GROUP: ' + esc(g.name) + '" label="Group of ' + g.count + ' products"></option>').join('');
-  const add = w ? section('Add a special offer', 'Choose one kind: a special price for a product, a store discount, free shipping, or SOLD OUT / HIDDEN for a product or a group of products.',
+  const add = w ? section('Add a special offer', 'Choose one kind: a special price for a product, a store discount, or free shipping. (Blocking a product for a customer is under Customer rules > Blocked products.)',
     '<form class="form" method="post" action="/deals/add">' + csrfField(ctx) +
     '<label class="wide">Customer (approved customers only)<span>Start typing the e-mail address or the company name, then pick from the list</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione or a1@example.com"><datalist id="custlist">' + cust + '</datalist></label>' +
-    '<label>Product<span>type the SKU or the name' + (r.groups.length ? '; for SOLD OUT / HIDDEN you can also pick a group (GROUP: ...)' : '') + '</span><input class="fld" name="sku" list="prodlist" autocomplete="off" maxlength="120" placeholder="empty = no product"><datalist id="prodlist">' + prods + grp + '</datalist></label>' +
+    '<label>Product<span>for a special price: type the SKU or the name</span><input class="fld" name="sku" list="prodlist" autocomplete="off" maxlength="120" placeholder="empty = no product"><datalist id="prodlist">' + prods + '</datalist></label>' +
     '<label>Full box, price per kg<input class="fld" name="perKg" inputmode="decimal" maxlength="9" placeholder="e.g. 17.50"></label>' +
     '<label>Repacked, price per kg<input class="fld" name="packKg" inputmode="decimal" maxlength="9" placeholder="e.g. 21.00"></label>' +
     '<label>Store discount, %<span>whole order, no product</span><input class="fld" name="store" inputmode="decimal" maxlength="5" placeholder="e.g. 10"></label>' +
     '<label class="chk"><input type="checkbox" name="shipping" value="yes">Free shipping (no product, no prices)</label>' +
-    '<label class="chk"><input type="checkbox" name="soldout" value="yes">SOLD OUT: this customer sees the product (or group) chosen above as sold out and cannot buy it (no prices)</label>' +
-    '<label class="chk"><input type="checkbox" name="hidden" value="yes">HIDDEN: the product (or group) is not shown to this customer at all (no prices)</label>' +
     '<label>Valid from<span>empty = today</span><input class="fld" type="date" name="from"></label><label>Valid until<span>empty = no end</span><input class="fld" type="date" name="until"></label>' +
     '<div class="wide"><button class="btn red small" type="submit">Review the offer</button></div></form>') : '';
   return '<section class="tiles">' + tile('Lines', r.totals.lines) + tile('Active', r.totals.active) + tile('Expired', r.totals.expired) + tile('Errors', r.totals.problems) + '</section>' +
     r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + add +
-    section('Special offers per customer', w ? 'Remove asks for confirmation first.' : 'Special prices, store discounts, free shipping and SOLD OUT products', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'].concat(w ? ['Remove'] : []), rows, 'No special offers.'));
+    section('Special offers per customer', w ? 'Remove asks for confirmation first.' : 'Special prices, store discounts and free shipping', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'].concat(w ? ['Remove'] : []), rows, 'No special offers.'));
+}
+function bodyBlocked(d, ctx) {
+  const r = d.deals, b = r.blockedTotals, w = !!ctx.canWrite;
+  const rows = r.blocked.map((x) => '<tr>' + cell(esc(x.email)) + cell('<b>' + esc(x.kind) + '</b>') + cell(x.group ? 'Group: <b>' + esc(x.group) + '</b><div class="hint">' + esc(x.count) + ' products</div>' : esc(x.sku)) + cell(esc(x.from)) + cell(esc(x.until)) + stCell(x.st) +
+    (w ? cell('<form class="inl" method="post" action="/blocked/remove">' + csrfField(ctx) + hid('email', x.email) + hid('sku', x.sku) + hid('store', x.kind) + '<button class="btn small plain" type="submit">Remove</button></form>') : '') + '</tr>').join('');
+  const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
+  const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '" label="' + esc(p.product) + '"></option>').join('');
+  const grp = r.groups.map((g) => '<option value="GROUP: ' + esc(g.name) + '" label="Group of ' + esc(g.count) + ' products"></option>').join('');
+  const add = w ? section('Block a product for a customer', 'Choose the customer, then one product or a whole group. The customer cannot buy it; you see a summary first.',
+    '<form class="form" method="post" action="/blocked/add">' + csrfField(ctx) +
+    '<label class="wide">Customer (approved customers only)<span>Start typing the e-mail address or the company name, then pick from the list</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione or a1@example.com"><datalist id="custlist">' + cust + '</datalist></label>' +
+    '<label class="wide">Product or group<span>type the SKU or the name' + (r.groups.length ? ', or pick a group (GROUP: ...)' : '') + '</span><input class="fld" name="sku" list="prodlist" required autocomplete="off" maxlength="120" placeholder="e.g. FD100 or GROUP: Premium fruit"><datalist id="prodlist">' + prods + grp + '</datalist></label>' +
+    '<label>What the customer sees<select class="sel" name="block"><option value="soldout">SOLD OUT: the product is shown, but cannot be bought</option><option value="hidden">HIDDEN: the product is not shown at all</option></select></label>' +
+    '<label>Valid from<span>empty = today</span><input class="fld" type="date" name="from"></label><label>Valid until<span>empty = no end</span><input class="fld" type="date" name="until"></label>' +
+    '<div class="wide"><button class="btn red small" type="submit">Review the block</button></div></form>') : '';
+  const groups = section('Product groups', 'A group is one row in the sheet tab "Product groups": the name and the SKUs. Change the SKUs there and every line that uses the group follows at the next sync.',
+    table(['Group', 'Products', 'SKUs'], r.groups.map((g) => '<tr>' + cell('<b>' + esc(g.name) + '</b>') + cell(esc(g.count)) + cell('<span class="hint">' + esc(g.skus) + '</span>') + '</tr>').join(''), 'No groups yet. In the sheet menu run "Product groups: create the tab".'));
+  return '<section class="tiles">' + tile('Lines', b.lines) + tile('Active', b.active) + tile('Hidden', b.hidden) + tile('Errors', b.problems) + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + add +
+    section('Blocked products per customer', w ? 'Remove asks for confirmation first.' : 'What each customer cannot buy', table(['Customer', 'Shown as', 'Product or group', 'Valid from', 'Valid until', 'Status'].concat(w ? ['Remove'] : []), rows, 'No blocked products.')) + groups;
+}
+function bodyMapping(d) {
+  const r = d.mapping, rows = r.list.map((x) => '<tr>' + cell('<b>' + esc(x.sku) + '</b><div class="hint">' + esc(x.product) + '</div>') + cell(esc(x.item) || '<span class="hint">-</span>') + cell(esc(x.qboSku)) + cell(esc(x.multiplier)) + stCell(x.st) + '</tr>').join('');
+  return '<section class="tiles">' + tile('SKUs', r.totals.skus) + tile('Mapped', r.totals.ok) + tile('Need attention', r.totals.open, 'no QuickBooks item yet') + '</section>' +
+    r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') +
+    section('Shopify SKU to QuickBooks item', 'Read only. You fill in the QuickBooks item names in the sheet (tab "QBO mapping"); this page shows what is still missing. Problems first.',
+      table(['Shopify SKU', 'QuickBooks item', 'QuickBooks SKU', 'Multiplier', 'Status'], rows, 'The mapping is empty.'));
 }
 function bodyActivity(d) {
   const r = d.activity, rows = r.list.map((x) => '<tr>' + cell(esc(x.time)) + cell(chip(x.st, x.level || 'info')) + cell(esc(x.msg)) + '</tr>').join('');
@@ -264,6 +296,7 @@ function bodyOverview(d, href) {
   if (s.notApplied) items.push('<li>' + chip('bad', 'Stock') + ' <a href="' + href('stock') + '">' + s.notApplied + ' stock change(s) not applied in Shopify</a></li>');
   if (s.waiting) items.push('<li>' + chip('warn', 'Stock') + ' <a href="' + href('stock') + '">' + s.waiting + ' stock change(s) waiting to be pushed</a></li>');
   if (sh.missing) items.push('<li>' + chip('warn', 'Shipments') + ' <a href="' + href('shipments') + '">' + sh.missing + ' shipment(s) are not complete</a></li>');
+  if (d.deals.blockedTotals.problems) items.push('<li>' + chip('bad', 'Blocked products') + ' <a href="' + href('blocked') + '">' + d.deals.blockedTotals.problems + ' blocked-product line(s) with an error</a></li>');
   if (d.deals.totals.problems) items.push('<li>' + chip('bad', 'Special offers') + ' <a href="' + href('deals') + '">' + d.deals.totals.problems + ' special offer line(s) with an error</a></li>');
   if (c.withIssues) items.push('<li>' + chip('warn', 'Products') + ' <a href="' + href('newproduct') + '">' + c.withIssues + ' product(s) with something missing</a></li>');
   return '<section class="tiles">' + tile('Waiting for approval', cu.pending) + tile('Held orders', o.open) + tile('Still to ship', sh.open, sh.ready + ' ready for approval') + tile('Stock changes waiting', s.waiting + s.notApplied) + tile('Products with something missing', c.withIssues) + '</section>' +
@@ -278,10 +311,10 @@ export function renderPage(name, ctx) {
   const data = searched.data;
   const href = (n) => (demo ? n + '.html' : (n === 'overview' ? '/' : '/' + n));
   const t = TITLES[name] || TITLES.overview;
-  const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open };
-  const nav = PAGES.map(([k, l]) => '<a class="nav' + (k === navOn ? ' on' : '') + '" href="' + href(k) + '"><span>' + esc(l) + '</span>' + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('');
+  const badge = { customers: data.customers.totals.pending, held: data.orders.totals.open, blocked: data.deals.blockedTotals.problems, mapping: data.mapping.totals.open };
+  const nav = NAV.map(([h, items]) => '<div class="navh">' + esc(h) + '</div>' + items.map(([k, l]) => '<a class="nav' + (k === navOn ? ' on' : '') + '" href="' + href(k) + '"><span>' + esc(l) + '</span>' + (badge[k] ? '<b>' + badge[k] + '</b>' : '') + '</a>').join('')).join('');
   const notes = (name === 'newproduct' ? data.completeness.notes : []).map((n) => '<div class="note">' + esc(n) + '</div>').join('');
-  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), skus: () => bodySkus(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
+  const body = { overview: () => bodyOverview(data, href), customers: () => bodyCustomers(data), orders: () => bodyOrders(data), held: () => bodyHeld(data), stock: () => bodyStock(data, ctx), skus: () => bodySkus(data, ctx), pricing: () => bodyPricing(data, ctx), deals: () => bodyDeals(data, ctx), blocked: () => bodyBlocked(data, ctx), mapping: () => bodyMapping(data), confirm: () => bodyConfirm(ctx), shipments: () => bodyShipments(data), activity: () => bodyActivity(data), newproduct: () => bodyNewProduct(data, show) }[name]();
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(t[0]) + '</title>' +
     (inlineCss ? '<style>' + CSS + '</style>' : '<link rel="stylesheet" href="/app.css?v=' + CSS_VERSION + '">') + '</head><body><div class="shell">' +
     '<aside class="side"><div class="brand">Bulk &amp; Tasty<span>' + (ctx.canWrite ? 'Dashboard' : 'Dashboard, read only') + '</span></div>' + (ctx.why ? '<div class="why">' + esc(ctx.why) + '</div>' : '') + nav +

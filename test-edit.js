@@ -156,35 +156,46 @@ test('SKU list: page, security, summary first, then the sheet', async () => {
   const s3 = await post('/skus/save', { sku: 'FD500-BOX', warehouse: 'Own warehouse', partnerSku: 'PA-BLUE-6', expectedWarehouse: 'Partner A', expectedPartner: 'PA-BLUE-6', confirm: '1' });
   assert.equal(s3.status, 303); assert.equal(calls.length, 1); assert.equal(calls[0].body.warehouse, ''); assert.equal(calls[0].body.partnerSku, '');
 });
-test('special offers: SOLD OUT for one customer and one product', async () => {
+test('blocked products: own page, SOLD OUT or HIDDEN, one product or a group', async () => {
   calls = []; reply = { ok: true, message: 'OK: SOLD OUT for this customer' };
-  const f = { email: 'a1@example.test', sku: 'FD200', soldout: 'yes' };
-  const page = await (await get('/deals')).text(); assert.match(page, /name="soldout"/); assert.match(page, /SOLD OUT/);
-  const c1 = await post('/deals/add', f); const h = await c1.text(); assert.equal(c1.status, 200); assert.match(h, /can no longer buy FD200/); assert.equal(calls.length, 0);
+  const page = await (await get('/blocked')).text();
+  assert.match(page, /action="\/blocked\/add"/); assert.match(page, /value="GROUP: Premium fruit"/); assert.match(page, /name="block"/); assert.match(page, /<b>SOLD OUT<\/b>/); assert.match(page, /Premium fruit/);
+  assert.match(page, /<div class="navh">Customer rules<\/div>/);
+  const viewer = await (await get('/blocked', 'viewer@example.test')).text(); assert.doesNotMatch(viewer, /\/blocked\/add|\/blocked\/remove/);
+  // the special offers page no longer lists or offers the blocked lines
+  const deals = await (await get('/deals')).text(); assert.doesNotMatch(deals, /name="soldout"|name="hidden"|<b>SOLD OUT<\/b>/);
+  // one product, SOLD OUT
+  const f = { email: 'a1@example.test', sku: 'FD200', block: 'soldout' };
+  const c1 = await post('/blocked/add', f); const h = await c1.text(); assert.equal(c1.status, 200); assert.match(h, /can no longer buy FD200/); assert.equal(calls.length, 0);
   const fields = Object.fromEntries([...h.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2]]).filter(([k]) => k !== 'csrf'));
-  assert.equal(fields.soldout, 'yes');
-  const c2 = await post('/deals/add', fields); assert.equal(c2.status, 303); assert.equal(calls.length, 1);
+  assert.equal(fields.block, 'soldout'); assert.equal(fields.soldout, undefined);
+  const c2 = await post('/blocked/add', fields); assert.equal(c2.status, 303); assert.equal(c2.headers.get('location'), '/blocked'); assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].body, { email: 'a1@example.test', sku: 'FD200', perKg: '', packKg: '', store: 'SOLD OUT', from: '', until: '', kind: 'dash.deal.add', token: 't'.repeat(40), by: 'boss@example.test' });
-  // refused before the sheet: no product, with prices, with free shipping or a store discount, unknown product
+  // a group, HIDDEN
   calls = [];
-  for (const bad of [{ ...f, sku: '' }, { ...f, perKg: '5' }, { ...f, shipping: 'yes' }, { ...f, store: '10' }, { ...f, sku: 'NOSUCH' }]) { const r = await post('/deals/add', { ...bad, confirm: '1' }); assert.equal(r.status, 303); assert.match(r.headers.get('set-cookie'), /fl=/); }
+  const g = { email: 'a1@example.test', sku: 'GROUP: Premium fruit', block: 'hidden' };
+  const g1 = await post('/blocked/add', g); const gh = await g1.text(); assert.equal(g1.status, 200); assert.match(gh, /the group Premium fruit \(3 products\)/); assert.match(gh, /not shown to this customer at all/);
+  const gf = Object.fromEntries([...gh.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2]]).filter(([k]) => k !== 'csrf'));
+  assert.equal(gf.block, 'hidden');
+  const g2 = await post('/blocked/add', gf); assert.equal(g2.status, 303); assert.equal(calls.length, 1); assert.equal(calls[0].body.store, 'HIDDEN'); assert.equal(calls[0].body.sku, 'GROUP: Premium fruit');
+  // refused before the sheet
+  calls = [];
+  for (const bad of [{ ...f, sku: '' }, { ...f, sku: 'NOSUCH' }, { ...g, sku: 'GROUP: Nope' }, { ...g, sku: 'GROUP: Empty group' }, { ...f, email: 'nobody@example.test' }]) { const r = await post('/blocked/add', { ...bad, confirm: '1' }); assert.equal(r.status, 303); assert.match(r.headers.get('set-cookie'), /fl=/); }
   assert.equal(calls.length, 0);
-  // the list shows it, and removing it says the customer can buy again
-  const list = await (await get('/deals')).text(); assert.match(list, /<b>SOLD OUT<\/b>/);
-  const rm = await post('/deals/remove', { email: 'a2@example.test', sku: 'FD200', perKg: '', packKg: '', store: 'SOLD OUT' }); assert.equal(rm.status, 200); assert.match(await rm.text(), /can buy this product again/);
+  // security
+  assert.equal((await post('/blocked/add', f, { csrf: false })).status, 403); assert.equal((await post('/blocked/add', f, { origin: 'https://evil.test' })).status, 403); assert.equal((await post('/blocked/add', f, { email: 'viewer@example.test' })).status, 403);
+  assert.equal(calls.length, 0);
+  // remove
+  const rm = await post('/blocked/remove', { email: 'a2@example.test', sku: 'FD200', store: 'SOLD OUT' }); assert.equal(rm.status, 200); assert.match(await rm.text(), /can buy this product again/);
+  const rm2 = await post('/blocked/remove', { email: 'a2@example.test', sku: 'FD200', store: 'SOLD OUT', confirm: '1' }); assert.equal(rm2.status, 303); assert.equal(rm2.headers.get('location'), '/blocked'); assert.equal(calls[0].body.kind, 'dash.deal.remove');
+  const rmx = await post('/blocked/remove', { email: 'a2@example.test', sku: 'FD999', store: 'SOLD OUT', confirm: '1' }); assert.equal(rmx.status, 303); assert.equal(calls.length, 1);
 });
-test('special offers: a group of products, SOLD OUT or HIDDEN', async () => {
-  calls = []; reply = { ok: true, message: 'OK: HIDDEN for this customer' };
-  const page = await (await get('/deals')).text(); assert.match(page, /value="GROUP: Premium fruit"/); assert.match(page, /name="hidden"/);
-  const f = { email: 'a1@example.test', sku: 'GROUP: Premium fruit', hidden: 'yes' };
-  const c1 = await post('/deals/add', f); const h = await c1.text(); assert.equal(c1.status, 200); assert.match(h, /the group Premium fruit \(3 products\)/); assert.match(h, /not shown to this customer at all/); assert.equal(calls.length, 0);
-  const fields = Object.fromEntries([...h.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2]]).filter(([k]) => k !== 'csrf'));
-  assert.equal(fields.hidden, 'yes');
-  const c2 = await post('/deals/add', fields); assert.equal(c2.status, 303); assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0].body, { email: 'a1@example.test', sku: 'GROUP: Premium fruit', perKg: '', packKg: '', store: 'HIDDEN', from: '', until: '', kind: 'dash.deal.add', token: 't'.repeat(40), by: 'boss@example.test' });
-  calls = [];
-  for (const bad of [{ ...f, sku: 'GROUP: Nope' }, { ...f, sku: 'GROUP: Empty group' }, { ...f, hidden: '', soldout: '' }, { ...f, soldout: 'yes' }, { ...f, perKg: '4' }]) { const r = await post('/deals/add', { ...bad, confirm: '1' }); assert.equal(r.status, 303); assert.match(r.headers.get('set-cookie'), /fl=/); }
-  assert.equal(calls.length, 0);
+test('menu is grouped, and the Mapping page shows what is missing', async () => {
+  const p = await (await get('/')).text();
+  for (const h of ['Daily', 'Products', 'Customer rules', 'System']) assert.match(p, new RegExp('<div class="navh">' + h + '</div>'));
+  assert.ok(p.indexOf('Customer rules') > p.indexOf('Products') && p.indexOf('Products') > p.indexOf('Daily'));
+  const m = await (await get('/mapping')).text(); assert.match(m, /Mapping \(QuickBooks\)/); assert.match(m, /FD300/); assert.match(m, /fill in the QuickBooks item name/); assert.doesNotMatch(m, /<form class="inl"/);
+  assert.equal((await get('/mapping?q=FD300')).status, 200);
 });
 test('special offers: add free shipping, add a price, refuse a customer who is not approved, remove', async () => {
   calls = []; reply = { ok: true, message: 'OK: active' };

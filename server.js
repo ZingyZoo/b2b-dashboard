@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { readTabs } from './google.js';
 import { buildReport } from './completeness.js';
 import { renderPage, loginPage, CSS, PAGES } from './page.js';
-import { customersReport, ordersReport, stockReport, skuReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
+import { customersReport, ordersReport, stockReport, skuReport, mappingReport, shipmentsReport, pricingReport, dealsReport, activityReport } from './sections.js';
 import { makeCookieValue, readCookieValue, parseCookies, cookie, allowedList, isAllowed, loginUrl, emailFromCode } from './auth.js';
 import { parseForm, csrfFor, csrfOk, sameOrigin, checkStock, checkWarehouse, checkDeal, dealSentence, checkDealKey, checkPrices, resolveCustomer, resolveProduct, checkRules, checkPriceEdit, RULE_FIELDS } from './actions.js';
 import { callSheet, webappUrlOk } from './webapp.js';
@@ -26,7 +26,7 @@ if (!cfg.secret || cfg.secret.length < 32) missing.push('SESSION_SECRET (at leas
 const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Product groups', 'Warehouses', 'Warehouse SKU mapping', 'Log'];
 let cache = { at: 0, data: null, when: '' };
 export function buildAll(tabs, shipTabs) {
-  return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), skus: skuReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
+  return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), skus: skuReport(tabs), mapping: mappingReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
 }
 export const testHooks = { setSheetReader: null, setFetch: null };
 async function getData(force) {
@@ -97,6 +97,21 @@ const ACTIONS = {
     const { count: _count, ...dealOut } = c.deal;
     return { ok: true, sentence: sentence.replace(/\.$/, '') + '?', lines: [], fields: { email: c.deal.email, sku: c.deal.sku, perKg: c.deal.perKg, packKg: c.deal.packKg, store: ['FREE SHIPPING', 'SOLD OUT', 'HIDDEN'].includes(c.deal.store) ? '' : c.deal.store, soldout: c.deal.store === 'SOLD OUT' ? 'yes' : '', hidden: c.deal.store === 'HIDDEN' ? 'yes' : '', shipping: c.deal.store === 'FREE SHIPPING' ? 'yes' : '', from: c.deal.from, until: c.deal.until },
       payload: { ...dealOut } };
+  } },
+  '/blocked/add': { back: '/blocked', kind: 'dash.deal.add', prepare(f, d) {
+    // the same line as a special offer, written as SOLD OUT or HIDDEN (the page has one choice: block = soldout or hidden)
+    const hidden = f.block === 'hidden' || f.hidden === 'yes';
+    const r = ACTIONS['/deals/add'].prepare({ ...f, soldout: hidden ? '' : 'yes', hidden: hidden ? 'yes' : '', store: '', shipping: '', perKg: '', packKg: '' }, d);
+    if (!r.ok) return r;
+    const { soldout, hidden: h, ...rest } = r.fields;
+    return { ...r, fields: { ...rest, block: hidden ? 'hidden' : 'soldout' } };
+  } },
+  '/blocked/remove': { back: '/blocked', kind: 'dash.deal.remove', prepare(f, d) {
+    const c = checkDealKey(f); if (!c.ok) return c;
+    const line = d.deals.blocked.find((x) => x.email.toLowerCase() === c.deal.email && x.sku === c.deal.sku && x.store.toLowerCase() === c.deal.store.toLowerCase());
+    if (!line) return { ok: false, error: 'The line was not found. Reload the page.' };
+    return { ok: true, sentence: 'Remove this block: ' + line.email + ', ' + line.kind + ', ' + line.sku + '?', lines: ['The customer can buy ' + (line.group ? 'the products of this group' : 'this product') + ' again (unless another line blocks them).'],
+      fields: { email: c.deal.email, sku: c.deal.sku, perKg: '', packKg: '', store: c.deal.store }, payload: { ...c.deal } };
   } },
   '/deals/remove': { back: '/deals', kind: 'dash.deal.remove', prepare(f, d) {
     const c = checkDealKey(f); if (!c.ok) return c;
