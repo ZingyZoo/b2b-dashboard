@@ -54,7 +54,8 @@ export function checkWarehouse(f, own, names) {
 // ---- special offers ----
 export function checkDeal(f) {
   const d = { email: (f.email || '').toLowerCase(), sku: f.sku || '', perKg: f.perKg || '', packKg: f.packKg || '', store: '', from: f.from || '', until: f.until || '' };
-  if (!emailOk(d.email)) return { ok: false, error: 'Choose the customer.' };
+  const isAll = d.email === 'all', isGroup = /^group:\s*\S/.test(d.email);                 // ALL = every approved customer (a store discount only); GROUP: name = a group of the tab Customer groups
+  if (!isAll && !isGroup && !emailOk(d.email)) return { ok: false, error: 'Choose the customer.' };
   const pc = (f.store || '').replace(',', '.');
   if (f.soldout === 'yes' && f.hidden === 'yes') return { ok: false, error: 'Choose either SOLD OUT or HIDDEN, not both.' };
   if (/^group:/i.test(d.sku) && f.soldout !== 'yes' && f.hidden !== 'yes') return { ok: false, error: 'A group can only be used with SOLD OUT or HIDDEN.' };
@@ -80,24 +81,26 @@ export function checkDeal(f) {
     if (d.perKg && !money(d.perKg)) return { ok: false, error: 'The full box price must be a positive amount with at most 2 decimals.' };
     if (d.packKg && !money(d.packKg)) return { ok: false, error: 'The repacked price must be a positive amount with at most 2 decimals.' };
   }
+  if (isAll && (!d.store || ['FREE SHIPPING', 'SOLD OUT', 'HIDDEN'].includes(d.store))) return { ok: false, error: 'ALL (every approved customer) works for a store discount only. For the other kinds, choose a customer or a customer group.' };
   if (!dayOk(d.from) || !dayOk(d.until)) return { ok: false, error: 'The dates must be real dates.' };
   if (d.from && d.until && d.from > d.until) return { ok: false, error: 'The start date is after the end date.' };
   return { ok: true, deal: d };
 }
-export function dealSentence(d, label) {
+export function dealSentence(d, label, plural) {
   const who = label || d.email;
+  const gets = plural ? ' get ' : ' gets ', pays = plural ? ' pay ' : ' pays ';
   const when = (d.from ? ' from ' + d.from : '') + (d.until ? ' until ' + d.until : '');
   if (d.store === 'SOLD OUT' || d.store === 'HIDDEN') return who + ' can no longer buy ' + (/^group:/i.test(d.sku) ? 'the group ' + d.sku.replace(/^group:\s*/i, '') + (d.count ? ' (' + d.count + ' products)' : '') : d.sku) + (d.store === 'HIDDEN' ? ' (the products are not shown to this customer at all)' : ' (shown as SOLD OUT)') + when + '.';
-  if (d.store === 'FREE SHIPPING') return who + ' gets FREE SHIPPING' + when + '.';
-  if (d.store) return who + ' gets ' + d.store + ' % off the whole order' + when + '.';
+  if (d.store === 'FREE SHIPPING') return who + gets + 'FREE SHIPPING' + when + '.';
+  if (d.store) return who + gets + d.store + ' % off the whole order' + when + '.';
   const parts = [];
   if (d.perKg) parts.push(d.perKg + ' per kg for the full box');
   if (d.packKg) parts.push(d.packKg + ' per kg for the repacked item');
-  return who + ' pays ' + parts.join(' and ') + ' for ' + d.sku + when + '.';
+  return who + pays + parts.join(' and ') + ' for ' + d.sku + when + '.';
 }
 export function checkDealKey(f) {
   const d = { email: (f.email || '').toLowerCase(), sku: f.sku || '', perKg: f.perKg || '', packKg: f.packKg || '', store: f.store || '' };
-  return emailOk(d.email) ? { ok: true, deal: d } : { ok: false, error: 'The line could not be read.' };
+  return emailOk(d.email) || d.email === 'all' || /^group:\s*\S/.test(d.email) ? { ok: true, deal: d } : { ok: false, error: 'The line could not be read.' };
 }
 
 // ---- prices of one product ----

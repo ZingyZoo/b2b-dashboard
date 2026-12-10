@@ -27,6 +27,13 @@ Pages (the menu at the top):
 - Stock note: the sheet's normal stock push sends every stock change that is waiting, not only yours. That is the same push that runs every 10 minutes anyway.
 - Pricing note: a single product change is refused while another product still says Changed (for example after a rule change): push those first with the button, so nothing else is sent by mistake. If a result would break a rule (for example a price higher than the break before it), the sheet puts the product back exactly as it was and tells you why.
 
+## Offers for ALL customers and for customer groups
+
+On the page **Special offers**, the first field accepts three things: one customer, `ALL`, or `GROUP: name`.
+- `ALL` is a **store discount** for every approved customer (one code, percentage, optional dates). It is shown in the shop as the same bubble as a personal discount. When a customer also has a personal store discount, the shop shows the one with the higher percentage.
+- `GROUP: name` is a group from the sheet tab **Customer groups** (column A = name, column B = login e-mails). It works for every kind of line (store discount, free shipping, special prices, and on the page Blocked products for SOLD OUT / HIDDEN). The sheet makes the line for every customer of the group.
+- A customer can have only one store discount line. If a customer is in a group that has a store discount and also has a personal line, the second one gets an error in its Status; remove one of them.
+
 ## Step A: the sheet (Apps Script), once
 1. Open the sheet "B2B Webshop" > Extensions > Apps Script. Replace the whole content of `Code.gs` with the new `Code.gs` (it contains the dashboard door). Save.
 2. Reload the sheet. Menu **B2B Sync > Dashboard: create the access token**. A window shows a long token once. Copy it somewhere safe (a password manager). Running it again makes a new token and the old one stops working.

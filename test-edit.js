@@ -197,6 +197,21 @@ test('menu is grouped, and the Mapping page shows what is missing', async () => 
   const m = await (await get('/mapping')).text(); assert.match(m, /Mapping \(QuickBooks\)/); assert.match(m, /FD300/); assert.match(m, /fill in the QuickBooks item name/); assert.doesNotMatch(m, /<form class="inl"/);
   assert.equal((await get('/mapping?q=FD300')).status, 200);
 });
+test('special offers: ALL approved customers and customer groups', async () => {
+  calls = []; reply = { ok: true, message: 'OK: active' };
+  const pg = await (await get('/deals')).text(); assert.match(pg, /value="ALL"/); assert.match(pg, /value="GROUP: Restaurants"/); assert.match(pg, /Customer groups/);
+  const a = await post('/deals/add', { email: 'ALL', store: '8', until: '2026-12-31' }); const ah = await a.text(); assert.match(ah, /ALL approved customers get 8 % off/); assert.equal(calls.length, 0);
+  const a2 = await post('/deals/add', { email: 'ALL', store: '8', until: '2026-12-31', confirm: '1' }); assert.equal(a2.status, 303); assert.equal(calls.length, 1); assert.equal(calls[0].body.email, 'all'); assert.equal(calls[0].body.store, '8');
+  for (const bad of [{ shipping: 'yes' }, { sku: 'FD100', perKg: '5' }, { sku: 'FD100', soldout: 'yes' }]) { const r = await post('/deals/add', { email: 'ALL', ...bad, confirm: '1' }); assert.equal(r.status === 303 || r.status === 200, true); }
+  assert.equal(calls.length, 1);                                       // ALL is a store discount only
+  const g = await post('/deals/add', { email: 'GROUP: Restaurants', shipping: 'yes' }); assert.match(await g.text(), /customers of the group &quot;Restaurants&quot; get FREE SHIPPING|customers of the group "Restaurants" get FREE SHIPPING/);
+  const g2 = await post('/deals/add', { email: 'GROUP: Restaurants', shipping: 'yes', confirm: '1' }); assert.equal(g2.status, 303); assert.equal(calls.length, 2); assert.match(calls[1].body.email, /^group: restaurants$/i);
+  const gx = await post('/deals/add', { email: 'GROUP: Nope', shipping: 'yes', confirm: '1' }); assert.equal(gx.status, 303); assert.equal(calls.length, 2);
+  const ge = await post('/deals/add', { email: 'GROUP: Empty group', shipping: 'yes', confirm: '1' }); assert.equal(ge.status, 303); assert.equal(calls.length, 2);
+  const b = await post('/blocked/add', { email: 'GROUP: Restaurants', sku: 'FD100', block: 'soldout', confirm: '1' }); assert.equal(b.status, 303); assert.equal(calls.length, 3);
+  const ba = await post('/blocked/add', { email: 'ALL', sku: 'FD100', block: 'soldout', confirm: '1' }); assert.equal(ba.status === 303 || ba.status === 200, true); assert.equal(calls.length, 3);
+  const rm = await post('/deals/remove', { email: 'ALL', sku: '', perKg: '', packKg: '', store: '5' }); assert.equal(rm.status, 200); assert.match(await rm.text(), /Remove this offer: ALL/);
+});
 test('special offers: add free shipping, add a price, refuse a customer who is not approved, remove', async () => {
   calls = []; reply = { ok: true, message: 'OK: active' };
   const ship = { email: 'a1@example.test', shipping: 'yes', from: '2026-12-01', until: '2026-12-31' };

@@ -30,6 +30,8 @@ export const demoTabs = {
 };
 demoTabs['Special deals'] = [H(13), ['a1@example.test', 'FD100', '15.5', '', '', '2026-12-01', '2026-12-31', 7, 'TIER 1', '', '', '', 'OK: active until 2026-12-31'], ['a2@example.test', '', '', '', 'FREE SHIPPING', '2026-11-27', '2026-12-31', '', '', '', '', '', 'OK: active until 2026-12-31'], ['n1@example.test', '', '', '', '10', '', '', '', '', '', '', '', 'Ready: push it.']];
 demoTabs['Special deals'].push(['a2@example.test', 'FD200', '', '', 'SOLD OUT', '', '', '', '', '', '', '', 'OK: SOLD OUT for this customer (2026-12-08 10:00)']);
+demoTabs['Special deals'].push(['ALL', '', '', '', '5', '', '2026-12-31', '', '', '', '', '', 'OK: 5% off the whole order for ALL approved customers (2026-12-09 10:00)'], ['GROUP: Restaurants', '', '', '', '7', '', '', '', '', '', '', '', 'OK: group "Restaurants", 2 customers (2026-12-09 10:00)']);
+demoTabs['Customer groups'] = [['Group name', 'E-mails'], ['Restaurants', 'campione@example.com, a1@example.com'], ['Empty group', '']];
 demoTabs['Product groups'] = [['Group name', 'SKUs'], ['Premium fruit', 'FD100, FD200, FD500'], ['Empty group', '']];
 demoTabs['Log'] = [['Time', 'Level', 'Message'], ['2026-11-27 20:50', 'INFO', 'Stock sync: 3 added, 2 pushed'], ['2026-11-27 20:40', 'ERROR', 'Approval e-mail not sent: Customer account already enabled'], ['2026-11-27 19:00', 'INFO', 'Special deals pushed: 2 lines']];
 export const demoShipTabs = {

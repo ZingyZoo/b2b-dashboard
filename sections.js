@@ -177,6 +177,7 @@ export function dealsReport(tabs) {
     const kind = /^sold[\s_-]*out$/i.test(store) ? 'SOLD OUT' : /^hidden$/i.test(store) ? 'HIDDEN' : /^free[\s_-]*shipping$/i.test(store) ? 'Free shipping' : store ? 'Store discount ' + store + ' %' : (txt(r, 2) && txt(r, 3)) ? 'Special price: box and repacked' : txt(r, 3) ? 'Special price: repacked' : 'Special price: full box';
     return { email: txt(r, 0), kind, store, sku, perKg: txt(r, 2), packKg: txt(r, 3), from: txt(r, 5), until: txt(r, 6), st: statusState(txt(r, 12)) };
   });
+  const cgroups = rows(tabs['Customer groups']).filter((r) => txt(r, 0)).map((r) => ({ name: txt(r, 0), count: new Set(txt(r, 1).toLowerCase().split(/[,;\s]+/).filter(Boolean)).size, emails: txt(r, 1) }));
   const groups = rows(tabs['Product groups']).filter((r) => txt(r, 0)).map((r) => ({ name: txt(r, 0), count: new Set(txt(r, 1).split(/[,;\s]+/).filter(Boolean)).size, skus: txt(r, 1) }));
   // SOLD OUT / HIDDEN lines have their own page (Blocked products); the prices, store discounts and free shipping stay here
   const isBlock = (x) => x.kind === 'SOLD OUT' || x.kind === 'HIDDEN';
@@ -184,7 +185,7 @@ export function dealsReport(tabs) {
   blocked.forEach((x) => { const g = x.group && groups.find((y) => y.name.toLowerCase() === x.group.toLowerCase()); x.count = g ? g.count : (x.group ? 0 : 1); });
   const offers = list.filter((x) => !isBlock(x));
   const tot = (l) => ({ lines: l.length, active: l.filter((x) => x.st.state === 'ok').length, problems: l.filter((x) => x.st.state === 'bad').length, expired: l.filter((x) => /expired/i.test(x.st.text)).length });
-  return { list: offers, blocked, groups, notes: Array.isArray(t) ? [] : ['The tab "Special deals" does not exist yet.'],
+  return { list: offers, blocked, groups, cgroups, notes: Array.isArray(t) ? [] : ['The tab "Special deals" does not exist yet.'],
     totals: tot(offers), blockedTotals: { ...tot(blocked), customers: new Set(blocked.map((x) => x.email.toLowerCase())).size, hidden: blocked.filter((x) => x.kind === 'HIDDEN').length } };
 }
 

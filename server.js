@@ -23,7 +23,7 @@ const missing = Object.entries({ GOOGLE_CLIENT_ID: cfg.clientId, GOOGLE_CLIENT_S
   ALLOWED_EMAILS: cfg.allowed.length ? 'x' : '', GOOGLE_SERVICE_ACCOUNT_JSON: sa && sa.client_email && sa.private_key ? 'x' : '' }).filter(([, v]) => !v).map(([k]) => k);
 if (!cfg.secret || cfg.secret.length < 32) missing.push('SESSION_SECRET (at least 32 characters)');
 
-const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Product groups', 'Warehouses', 'Warehouse SKU mapping', 'Log'];
+const TABS = ['4 Stock', 'Boxes', 'Samples', 'Pricing all tiers', 'QBO mapping', 'Product details', '1 Pending approval', '2 Approved customers', 'Blocked customers', 'Held orders', 'Invoice log', 'Special deals', 'Price rules', 'Product groups', 'Customer groups', 'Warehouses', 'Warehouse SKU mapping', 'Log'];
 let cache = { at: 0, data: null, when: '' };
 export function buildAll(tabs, shipTabs) {
   return { completeness: buildReport(tabs), customers: customersReport(tabs), orders: ordersReport(tabs), stock: stockReport(tabs), skus: skuReport(tabs), mapping: mappingReport(tabs), shipments: shipmentsReport(shipTabs || {}), pricing: pricingReport(tabs), deals: dealsReport(tabs), activity: activityReport(tabs) };
@@ -81,7 +81,16 @@ const ACTIONS = {
       payload: { sku: c.sku, warehouse: c.warehouse, partnerSku: c.partnerSku, expectedWarehouse: it.warehouse, expectedPartner: it.partnerSku } };
   } },
   '/deals/add': { back: '/deals', kind: 'dash.deal.add', prepare(f, d) {
-    const who = resolveCustomer(f.email, d.customers.approved); if (!who.ok) return who;
+    const q = String(f.email || '').trim();
+    let who;
+    if (/^all$/i.test(q)) who = { ok: true, email: 'all', company: 'ALL approved customers', plural: true };
+    else if (/^group:/i.test(q)) {                               // a group of customers (tab Customer groups)
+      const g = d.deals.cgroups.find((x) => x.name.toLowerCase() === q.replace(/^group:\s*/i, '').trim().toLowerCase());
+      if (!g) return { ok: false, error: 'This customer group is not in the tab Customer groups.' };
+      if (!g.count) return { ok: false, error: 'The customer group has no e-mails yet.' };
+      who = { ok: true, email: 'group: ' + g.name, company: 'The ' + g.count + ' customers of the group "' + g.name + '"', plural: true };
+    } else who = resolveCustomer(f.email, d.customers.approved);
+    if (!who.ok) return who;
     let sku = '';
     let count = 0;
     if (/^group:/i.test(f.sku || '')) {                          // a group of products (tab Product groups): only for SOLD OUT or HIDDEN
@@ -93,7 +102,7 @@ const ACTIONS = {
     const c = checkDeal({ ...f, email: who.email, sku }); if (!c.ok) return c;
     c.deal.count = count;
     const cu = { company: who.company };
-    const sentence = dealSentence(c.deal, cu.company + ' (' + c.deal.email + ')');
+    const sentence = dealSentence(c.deal, who.plural ? cu.company : cu.company + ' (' + c.deal.email + ')', who.plural);
     const { count: _count, ...dealOut } = c.deal;
     return { ok: true, sentence: sentence.replace(/\.$/, '') + '?', lines: [], fields: { email: c.deal.email, sku: c.deal.sku, perKg: c.deal.perKg, packKg: c.deal.packKg, store: ['FREE SHIPPING', 'SOLD OUT', 'HIDDEN'].includes(c.deal.store) ? '' : c.deal.store, soldout: c.deal.store === 'SOLD OUT' ? 'yes' : '', hidden: c.deal.store === 'HIDDEN' ? 'yes' : '', shipping: c.deal.store === 'FREE SHIPPING' ? 'yes' : '', from: c.deal.from, until: c.deal.until },
       payload: { ...dealOut } };

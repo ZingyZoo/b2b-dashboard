@@ -143,11 +143,12 @@ function bodyDeals(d, ctx) {
   const r = d.deals, w = !!ctx.canWrite;
   const rows = r.list.map((x) => '<tr>' + cell(esc(x.email)) + cell('<b>' + esc(x.kind) + '</b>') + cell(esc(x.sku)) + cell(esc(x.perKg)) + cell(esc(x.packKg)) + cell(esc(x.from)) + cell(esc(x.until)) + stCell(x.st) +
     (w ? cell('<form class="inl" method="post" action="/deals/remove">' + csrfField(ctx) + hid('email', x.email) + hid('sku', x.sku) + hid('perKg', x.perKg) + hid('packKg', x.packKg) + hid('store', x.store) + '<button class="btn small plain" type="submit">Remove</button></form>') : '') + '</tr>').join('');
-  const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
+  const cgo = r.cgroups.map((g) => '<option value="GROUP: ' + esc(g.name) + '" label="Group of ' + esc(g.count) + ' customers"></option>').join('');
+  const cust = '<option value="ALL" label="All approved customers (store discount only)"></option>' + cgo + d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
   const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '" label="' + esc(p.product) + '"></option>').join('');
   const add = w ? section('Add a special offer', 'Choose one kind: a special price for a product, a store discount, or free shipping. (Blocking a product for a customer is under Customer rules > Blocked products.)',
     '<form class="form" method="post" action="/deals/add">' + csrfField(ctx) +
-    '<label class="wide">Customer (approved customers only)<span>Start typing the e-mail address or the company name, then pick from the list</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione or a1@example.com"><datalist id="custlist">' + cust + '</datalist></label>' +
+    '<label class="wide">Customer, a customer group, or ALL<span>Start typing the e-mail address or the company name, then pick from the list. ALL = every approved customer (a store discount only). GROUP: name = the customers of a group.</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione, ALL, or GROUP: Restaurants"><datalist id="custlist">' + cust + '</datalist></label>' +
     '<label>Product<span>for a special price: type the SKU or the name</span><input class="fld" name="sku" list="prodlist" autocomplete="off" maxlength="120" placeholder="empty = no product"><datalist id="prodlist">' + prods + '</datalist></label>' +
     '<label>Full box, price per kg<input class="fld" name="perKg" inputmode="decimal" maxlength="9" placeholder="e.g. 17.50"></label>' +
     '<label>Repacked, price per kg<input class="fld" name="packKg" inputmode="decimal" maxlength="9" placeholder="e.g. 21.00"></label>' +
@@ -157,18 +158,20 @@ function bodyDeals(d, ctx) {
     '<div class="wide"><button class="btn red small" type="submit">Review the offer</button></div></form>') : '';
   return '<section class="tiles">' + tile('Lines', r.totals.lines) + tile('Active', r.totals.active) + tile('Expired', r.totals.expired) + tile('Errors', r.totals.problems) + '</section>' +
     r.notes.map((n) => '<div class="note">' + esc(n) + '</div>').join('') + add +
+    section('Customer groups', 'A group is one row in the sheet tab "Customer groups": the name and the login e-mails. Use GROUP: name instead of a customer. Change the e-mails there and every line that uses the group follows at the next sync.',
+      table(['Group', 'Customers', 'E-mails'], r.cgroups.map((g) => '<tr>' + cell('<b>' + esc(g.name) + '</b>') + cell(esc(g.count)) + cell('<span class="hint">' + esc(g.emails) + '</span>') + '</tr>').join(''), 'No customer groups yet. In the sheet menu run "Customer groups: create the tab".')) +
     section('Special offers per customer', w ? 'Remove asks for confirmation first.' : 'Special prices, store discounts and free shipping', table(['Customer', 'Offer', 'SKU', 'Full box per kg', 'Repacked per kg', 'Valid from', 'Valid until', 'Status'].concat(w ? ['Remove'] : []), rows, 'No special offers.'));
 }
 function bodyBlocked(d, ctx) {
   const r = d.deals, b = r.blockedTotals, w = !!ctx.canWrite;
   const rows = r.blocked.map((x) => '<tr>' + cell(esc(x.email)) + cell('<b>' + esc(x.kind) + '</b>') + cell(x.group ? 'Group: <b>' + esc(x.group) + '</b><div class="hint">' + esc(x.count) + ' products</div>' : esc(x.sku)) + cell(esc(x.from)) + cell(esc(x.until)) + stCell(x.st) +
     (w ? cell('<form class="inl" method="post" action="/blocked/remove">' + csrfField(ctx) + hid('email', x.email) + hid('sku', x.sku) + hid('store', x.kind) + '<button class="btn small plain" type="submit">Remove</button></form>') : '') + '</tr>').join('');
-  const cust = d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
+  const cust = r.cgroups.map((g) => '<option value="GROUP: ' + esc(g.name) + '" label="Group of ' + esc(g.count) + ' customers"></option>').join('') + d.customers.approved.map((c) => '<option value="' + esc(c.email) + '" label="' + esc(c.company) + '"></option>').join('');
   const prods = d.pricing.list.map((p) => '<option value="' + esc(p.sku) + '" label="' + esc(p.product) + '"></option>').join('');
   const grp = r.groups.map((g) => '<option value="GROUP: ' + esc(g.name) + '" label="Group of ' + esc(g.count) + ' products"></option>').join('');
   const add = w ? section('Block a product for a customer', 'Choose the customer, then one product or a whole group. The customer cannot buy it; you see a summary first.',
     '<form class="form" method="post" action="/blocked/add">' + csrfField(ctx) +
-    '<label class="wide">Customer (approved customers only)<span>Start typing the e-mail address or the company name, then pick from the list</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione or a1@example.com"><datalist id="custlist">' + cust + '</datalist></label>' +
+    '<label class="wide">Customer or customer group<span>Start typing the e-mail address or the company name, then pick from the list, or pick a customer group (GROUP: ...)</span><input class="fld" name="email" list="custlist" required autocomplete="off" maxlength="120" placeholder="e.g. campione or GROUP: Restaurants"><datalist id="custlist">' + cust + '</datalist></label>' +
     '<label class="wide">Product or group<span>type the SKU or the name' + (r.groups.length ? ', or pick a group (GROUP: ...)' : '') + '</span><input class="fld" name="sku" list="prodlist" required autocomplete="off" maxlength="120" placeholder="e.g. FD100 or GROUP: Premium fruit"><datalist id="prodlist">' + prods + grp + '</datalist></label>' +
     '<label>What the customer sees<select class="sel" name="block"><option value="soldout">SOLD OUT: the product is shown, but cannot be bought</option><option value="hidden">HIDDEN: the product is not shown at all</option></select></label>' +
     '<label>Valid from<span>empty = today</span><input class="fld" type="date" name="from"></label><label>Valid until<span>empty = no end</span><input class="fld" type="date" name="until"></label>' +
